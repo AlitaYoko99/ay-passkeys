@@ -430,9 +430,95 @@ try {
     assert.equal(staleProofSession.status(),302);
     assert.ok(staleProofSession.headers().location.includes('wp-login.php'));
     pass('protected policy edit accepts exact fresh proof and invalidates previous session');
+    await page.goto('about:blank');
+    await context.clearCookies();
+    await beginRoleLogin();
+    await page.locator('#aypk-verify').click();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    await page.goto(origin+'/wp-admin/profile.php');
+    const protectedRows=page.locator('#aypk-list tr[data-aypk-id]');
+    assert.equal(await protectedRows.count(),1);
+    const originalHash=await protectedRows.first().getAttribute('data-aypk-id');
+    const manageNonce=await page.locator('#aypk-enrollment').getAttribute('data-nonce');
+    const resetBudget=()=>execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    resetBudget();
+    assert.equal((await post('aypk_enroll_begin',{password},manageNonce)).status(),400);
+    assert.equal((await post('aypk_manage',{operation:'rename',hash:originalHash,label:'Unauthorized',password},manageNonce)).status(),400);
+    pass('protected enrollment and rename reject password-only requests');
+    resetBudget();
+    const lastAttempt=await page.evaluate(async hash=>{
+        const cfg=window.aypkStepUpConfig;
+        const r=await fetch(cfg.url,{method:'POST',body:new URLSearchParams({action:'aypk_stepup_begin',nonce:cfg.nonce,operation:'credential_remove',hash})});
+        return r.status;
+    },originalHash);
+    assert.equal(lastAttempt,400);
+    pass('last passkey cannot even initiate revocation proof');
+    resetBudget();
+    // Switch virtual authenticators after the existing key has authorized enrollment.
+    // Import its test-only credential into the second authenticator after creation so
+    // subsequent browser requests can select either key. No private key leaves CI.
+    let newAuthenticator;
+    let savedVirtual;
+    await page.route('**/wp-admin/admin-ajax.php',async route=>{
+        const fields=new URLSearchParams(route.request().postData()||'');
+        if(fields.get('action')!=='aypk_enroll_begin'){await route.continue();return;}
+        const response=await route.fetch();
+        if(response.status()===200){
+            const existing=await cdp.send('WebAuthn.getCredentials',{authenticatorId:replacementAuthenticator.authenticatorId});
+            assert.equal(existing.credentials.length,1);
+            savedVirtual=existing.credentials[0];
+            await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:replacementAuthenticator.authenticatorId});
+            newAuthenticator=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
+                protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true
+            }});
+        }
+        await route.fulfill({response});
+    });
+    await page.locator('#aypk-password').fill(password);
+    await page.locator('#aypk-label').fill('Second test passkey');
+    await page.locator('#aypk-register').click();
+    await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Additional passkey registered'));
+    await page.unroute('**/wp-admin/admin-ajax.php');
+    assert.ok(newAuthenticator&&savedVirtual);
+    await cdp.send('WebAuthn.addCredential',{authenticatorId:newAuthenticator.authenticatorId,credential:savedVirtual});
+    assert.equal(await protectedRows.count(),2);
+    pass('protected user adds a second key after fresh assertion');
+    // Reload to verify persisted labels, not merely dynamically added rows.
+    await page.reload();
+    const secondRow=page.locator('#aypk-list tr[data-aypk-id]').filter({has:page.locator('input.aypk-row-label[value="Second test passkey"]')});
+    await secondRow.waitFor();
+    resetBudget();
+    await page.locator('#aypk-password').fill(password);
+    await secondRow.locator('.aypk-row-label').fill('Renamed second passkey');
+    await secondRow.locator('.aypk-rename').click();
+    await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Passkey renamed'));
+    await page.reload();
+    const renamed=page.locator('#aypk-list tr[data-aypk-id]').filter({has:page.locator('input.aypk-row-label[value="Renamed second passkey"]')});
+    await renamed.waitFor();
+    pass('protected rename requires fresh assertion and persists');
+    const secondHash=await renamed.getAttribute('data-aypk-id');
+    resetBudget();
+    const revocationProof=await page.evaluate(async hash=>window.aypkStepUp('credential_remove',[],{hash}),secondHash);
+    const signedCredential=JSON.parse(revocationProof.stepup_credential);
+    assert.equal(signedCredential.rawId,savedVirtual.credentialId.replace(/=/g,'').replace(/\+/g,'-').replace(/\//g,'_'));
+    // Use the proof through the real endpoint; then confirm all previous sessions fail.
+    const revokedResponse=await post('aypk_manage',{operation:'remove',hash:secondHash,password,...revocationProof},await page.locator('#aypk-enrollment').getAttribute('data-nonce'));
+    assert.equal(revokedResponse.status(),200);
+    assert.equal((await revokedResponse.json()).data.removed,true);
+    assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),302);
+    pass('revocation requires a different passkey and invalidates existing sessions');
+    await page.goto('about:blank');
+    await context.clearCookies();
+    await beginRoleLogin();
+    await page.locator('#aypk-verify').click();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    await page.goto(origin+'/wp-admin/profile.php');
+    assert.equal(await protectedRows.count(),1);
+    assert.equal(await protectedRows.first().getAttribute('data-aypk-id'),originalHash);
+    pass('remaining passkey signs in after revocation');
     await api.close();
     await policyContext.close();
-    await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:replacementAuthenticator.authenticatorId});
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:newAuthenticator.authenticatorId});
     await context.close();
     console.log(count + ' browser integration checks passed.');
 } finally {
