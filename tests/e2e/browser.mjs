@@ -455,8 +455,8 @@ try {
     pass('last passkey cannot even initiate revocation proof');
     resetBudget();
     // Switch virtual authenticators after the existing key has authorized enrollment.
-    // Import its test-only credential into the second authenticator after creation so
-    // subsequent browser requests can select either key. No private key leaves CI.
+    // Restore its test-only credential in a separate empty virtual authenticator after creation.
+    // No private key leaves CI.
     let newAuthenticator;
     let savedVirtual;
     await page.route('**/wp-admin/admin-ajax.php',async route=>{
@@ -480,6 +480,12 @@ try {
     await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Additional passkey registered'));
     await page.unroute('**/wp-admin/admin-ajax.php');
     assert.ok(newAuthenticator&&savedVirtual);
+    // Resident credentials for the same RP/user cannot reliably coexist in one virtual device.
+    // The second registration has completed; now switch back to the retained first key.
+    await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:newAuthenticator.authenticatorId});
+    newAuthenticator=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
+        protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true
+    }});
     await cdp.send('WebAuthn.addCredential',{authenticatorId:newAuthenticator.authenticatorId,credential:savedVirtual});
     assert.equal(await protectedRows.count(),2);
     pass('protected user adds a second key after fresh assertion');
