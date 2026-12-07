@@ -1,0 +1,14 @@
+{
+  "name": "alitayoko/ay-passkeys",
+  "description": "Passkey security for WordPress administrators",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "require": {
+    "php": ">=8.2",
+    "ext-json": "*",
+    "ext-openssl": "*",
+    "web-auth/webauthn-lib": "5.3.18"
+  },
+  "config": {"platform": {"php": "8.2.0"}, "sort-packages": true, "allow-plugins": false},
+  "scripts": {"test": "php tests/environment.php"}
+}

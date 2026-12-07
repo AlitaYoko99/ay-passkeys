@@ -1,0 +1,25 @@
+# AY Passkeys — design and release gates
+
+Status: 0.1.0 development foundation, not an authentication implementation.
+
+## Security boundary
+Default target: password plus WebAuthn verification before WordPress issues a login session. Optional passwordless login is a later, separate policy. Validate challenge, exact origin, RP ID, signature, user handle/credential ownership and required user verification through a vetted library. No custom cryptography.
+
+## Enrollment and persistence
+Use trusted configured HTTPS origin (not Host or forwarded request headers), exact host RP ID by default; domain changes require explicit migration/re-enrollment. Validate browser origins and deployment configuration before enabling. Store credential public data, opaque user handles and counters; unique credential IDs, multiple credentials, no biometric data. Challenge records are random, short-lived, scoped to user, operation and pending login; atomically consume on use. No password stored in a pending flow. First enrollment must use a controlled bootstrap or trusted administrator invitation with recent authentication; never treat password possession alone as sufficient after enforcement. Support synced authenticators according to library rules, not a universal monotonically increasing counter.
+
+## Enforcement
+Use a final pre-cookie authentication gate for native login, issue cookies only after completed verification. Never use wp_login as the primary gate (cookies are already issued). Audit REST, application passwords, XML-RPC, third-party SSO, custom login forms, existing sessions, password resets and role elevation. Protect selected roles and capabilities including custom roles; do not gate public admin-ajax or admin-post indiscriminately. Restrict unsupported privileged paths when enforcing; document compatibility and explicit service-account policy. Multisite is a separate release gate.
+
+## Recovery
+Single-use hashed recovery codes, explicit authenticated management and revocation, rate limits, no email-only bypass. Define last-admin safeguards and server-side WP-CLI recovery. Do not log secrets, credential material, challenges or passwords.
+
+## Dependencies
+PHP 8.2 minimum; WordPress 6.6 minimum proposed, not yet tested. web-auth/webauthn-lib 5.3.18 candidate pinned in composer.json, MIT; verify transitive licenses, audit and lock dependencies, isolate namespaces before packaging. Do not load an unscoped vendor tree into WordPress. No external runtime services or telemetry. Composer and dependency tree not yet installed; diagnostics do not need them.
+
+## Release gates
+1. Resolve and audit dependencies; build reproducible scoped vendor artifact.
+2. Implement and test real enrollment, then end-to-end password + passkey login.
+3. Test wrong origin/RP/challenge, replay and races, invalid signature, wrong user, missing UV, expired flow, login throttling and recovery; audit bypass routes and session invalidation.
+4. Real browser and authenticator tests, WordPress/PHP matrix, multisite and plugin compatibility, Plugin Check and independent security review.
+5. Build installable release ZIP; only then submit to WordPress.org. No stable or production release from this foundation.

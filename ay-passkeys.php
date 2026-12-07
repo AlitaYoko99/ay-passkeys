@@ -1,0 +1,58 @@
+<?php
+/**
+ * Plugin Name: AY Passkeys
+ * Description: Development foundation for passkey-based administrator security. Authentication is not enabled yet.
+ * Version: 0.1.0
+ * Requires at least: 6.6
+ * Requires PHP: 8.2
+ * License: GPL-2.0-or-later
+ * Text Domain: ay-passkeys
+ */
+namespace AY\Passkeys;
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+require_once __DIR__ . '/src/Environment.php';
+
+add_action('admin_menu', static function (): void {
+    add_options_page(
+        __('AY Passkeys', 'ay-passkeys'),
+        __('AY Passkeys', 'ay-passkeys'),
+        'manage_options',
+        'ay-passkeys',
+        __NAMESPACE__ . '\\render_settings'
+    );
+});
+
+function render_settings(): void
+{
+    if (!current_user_can('manage_options')) {
+        wp_die(esc_html__('Access denied.', 'ay-passkeys'));
+    }
+    $origin = Environment::origin(site_url());
+    $checks = [
+        __('PHP 8.2 or newer', 'ay-passkeys') => PHP_VERSION_ID >= 80200,
+        __('OpenSSL extension', 'ay-passkeys') => extension_loaded('openssl'),
+        __('JSON extension', 'ay-passkeys') => extension_loaded('json'),
+        __('HTTPS site URL with DNS hostname', 'ay-passkeys') => $origin !== null,
+        __('Current request uses HTTPS', 'ay-passkeys') => is_ssl(),
+    ];
+    echo '<div class="wrap"><h1>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h1>';
+    echo '<div class="notice notice-warning inline"><p>' .
+        esc_html__('Development preview. Passkey authentication is not implemented or enforced. Existing login behaviour is unchanged.', 'ay-passkeys') .
+        '</p></div>';
+    echo '<h2>' . esc_html__('Environment checks', 'ay-passkeys') . '</h2>';
+    echo '<table class="widefat striped"><tbody>';
+    foreach ($checks as $label => $passed) {
+        echo '<tr><th scope="row">' . esc_html($label) . '</th><td>' .
+            esc_html($passed ? __('Passed', 'ay-passkeys') : __('Not passed', 'ay-passkeys')) . '</td></tr>';
+    }
+    echo '</tbody></table>';
+    if ($origin !== null) {
+        echo '<p>' . esc_html__('Candidate origin:', 'ay-passkeys') . ' <code>' . esc_html($origin) . '</code></p>';
+        echo '<p>' . esc_html__('Candidate relying party ID:', 'ay-passkeys') . ' <code>' .
+            esc_html((string) parse_url($origin, PHP_URL_HOST)) . '</code></p>';
+    }
+    echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p></div>';
+}
