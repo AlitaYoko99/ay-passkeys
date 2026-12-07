@@ -145,12 +145,9 @@ try {
     await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Test passkey registered'));
     pass('new registration after removal succeeds');
     // Enable the single-account dev gate only after enrollment/management tests.
-    const {readFileSync,writeFileSync} = await import('node:fs');
-    const config = process.env.AYPK_FIXTURE + '/wordpress/wp-config.php';
-    const configText = readFileSync(config,'utf8');
-    assert.ok(configText.includes("define('AY_PASSKEYS_DEV_ENROLLMENT', true);"));
-    writeFileSync(config,configText.replace("define('AY_PASSKEYS_DEV_ENROLLMENT', true);",
-        "define('AY_PASSKEYS_DEV_ENROLLMENT', true);\ndefine('AY_PASSKEYS_DEV_LOGIN_USER', 'aypk-admin');"));
+    const {writeFileSync} = await import('node:fs');
+    await page.goto('about:blank');
+    writeFileSync(process.env.AYPK_FIXTURE + '/enable-test-login', 'enabled\n', {flag:'wx'});
     await context.clearCookies();
     const noSession = async () => {
         const cookies = await context.cookies();
@@ -160,10 +157,16 @@ try {
         assert.ok(admin.headers().location.includes('wp-login.php'));
     };
     const startLogin = async () => {
-        await page.goto(origin+'/wp-login.php');
+        const loginPage = await page.goto(origin+'/wp-login.php');
+        assert.equal(loginPage.headers()['x-aypk-fixture-login'],'enabled','Fixture login opt-in must be active in HTTP worker');
         await page.locator('#user_login').fill('aypk-admin');
         await page.locator('#user_pass').fill(password);
+        const submitted = page.waitForResponse(r=>r.url()===origin+'/wp-login.php' && r.request().method()==='POST');
         await page.locator('#wp-submit').click();
+        const loginPost = await submitted;
+        assert.equal(loginPost.headers()['x-aypk-fixture-login'],'enabled','Opt-in must be active on password POST');
+        await noSession();
+        assert.equal(loginPost.status(),200,'Protected password POST must not redirect');
         await page.locator('#aypk-login').waitFor();
         const flow = JSON.parse(await page.locator('#aypk-login').getAttribute('data-flow'));
         await noSession();

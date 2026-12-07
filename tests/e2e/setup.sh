@@ -28,6 +28,14 @@ define('WP_HOME', 'https://aypk.test:8443');
 define('WP_SITEURL', WP_HOME);
 define('WP_ENVIRONMENT_TYPE', 'development');
 define('AY_PASSKEYS_DEV_ENROLLMENT', true);
+// CI-only marker, read independently in every request; no live PHP source rewrites.
+$aypk_marker = dirname(__DIR__) . '/enable-test-login';
+clearstatcache(true, $aypk_marker);
+if (is_file($aypk_marker)) {
+    define('AY_PASSKEYS_DEV_LOGIN_USER', 'aypk-admin');
+    if (PHP_SAPI === 'cli-server') { header('X-AYPK-Fixture-Login: enabled'); }
+}
+unset($aypk_marker);
 define('WP_DEBUG', true);
 define('WP_DEBUG_DISPLAY', false);
 define('WP_DEBUG_LOG', dirname(__DIR__) . '/wp-debug.log');
@@ -44,7 +52,7 @@ for key in AUTH_KEY SECURE_AUTH_KEY LOGGED_IN_KEY NONCE_KEY AUTH_SALT SECURE_AUT
 done
 php "$repo/tests/e2e/install.php" "$wp"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=aypk.test' -addext 'subjectAltName=DNS:aypk.test' -keyout "$fixture/key.pem" -out "$fixture/cert.pem" 2>/dev/null
-PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8089 -t "$wp" >"$fixture/php.log" 2>&1 &
+PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 -S 127.0.0.1:8089 -t "$wp" >"$fixture/php.log" 2>&1 &
 node "$repo/tests/e2e/proxy.mjs" "$fixture" >"$fixture/proxy.log" 2>&1 &
 for i in $(seq 1 30); do
   if curl --silent --fail --noproxy '*' --cacert "$fixture/cert.pem" 'https://aypk.test:8443/wp-login.php' >/dev/null; then
