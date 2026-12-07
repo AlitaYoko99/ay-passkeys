@@ -1,0 +1,172 @@
+<?php
+declare(strict_types=1);
+namespace AY\Passkeys;
+
+/** Explicit development-only role policy. Never infer production readiness. */
+final class Policy
+{
+    public static function enabled(): bool
+    {
+        return defined('AY_PASSKEYS_DEV_ENROLLMENT') && AY_PASSKEYS_DEV_ENROLLMENT === true
+            && in_array(wp_get_environment_type(), ['local','development'], true) && !is_multisite();
+    }
+
+    public static function config(): array
+    {
+        $value = get_option('aypk_dev_policy', []);
+        return is_array($value) ? $value : [];
+    }
+
+    public static function target(\WP_User $user): bool
+    {
+        if (!self::enabled()) { return false; }
+        $roles = self::config()['roles'] ?? [];
+        return (is_array($roles) && array_intersect($roles, $user->roles) !== [])
+            || (defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
+                && AY_PASSKEYS_DEV_LOGIN_USER !== '' && $user->user_login === AY_PASSKEYS_DEV_LOGIN_USER);
+    }
+
+    private static function mark(\WP_User $user): string
+    {
+        return hash_hmac('sha256', wp_json_encode([
+            $user->ID, $user->user_pass, self::config()['generation'] ?? '',
+            Environment::origin(site_url()), defined('AY_PASSKEYS_DEV_LOGIN_USER') ? AY_PASSKEYS_DEV_LOGIN_USER : '',
+        ]), wp_salt('auth'));
+    }
+
+    public static function verified(\WP_User $user, string $token): bool
+    {
+        if ($token === '') { return false; }
+        $session = \WP_Session_Tokens::get_instance($user->ID)->get($token);
+        return is_array($session) && is_string($session['aypk_verified'] ?? null)
+            && hash_equals(self::mark($user), $session['aypk_verified']);
+    }
+
+    public static function issueSession(\WP_User $user): void
+    {
+        $manager = \WP_Session_Tokens::get_instance($user->ID);
+        $token = $manager->create(time() + 2 * DAY_IN_SECONDS);
+        $session = $manager->get($token);
+        if (!is_array($session)) { throw new \RuntimeException('Session creation failed'); }
+        $session['aypk_verified'] = self::mark($user);
+        $manager->update($token, $session);
+        if (!self::verified($user, $token)) {
+            $manager->destroy($token);
+            throw new \RuntimeException('Session verification marker failed');
+        }
+        wp_set_auth_cookie($user->ID, false, true, $token);
+    }
+
+    public static function cookies(bool $send, $expire, $expiration, $id, $scheme, $token): bool
+    {
+        if (!$send || !$id) { return $send; } // allow normal cookie clearing
+        $user = get_user_by('id', (int)$id);
+        return !$user instanceof \WP_User || !self::target($user) || self::verified($user, (string)$token);
+    }
+
+    public static function current($id)
+    {
+        if (!$id) { return $id; }
+        $user = get_user_by('id', (int)$id);
+        if (!$user instanceof \WP_User || !self::target($user)) { return $id; }
+        return self::verified($user, wp_get_session_token())
+            && (int) wp_validate_auth_cookie('', 'logged_in') === $user->ID ? $id : 0;
+    }
+
+    public static function adminRedirect(int $id): void
+    {
+        $user = get_user_by('id', $id);
+        if ($user instanceof \WP_User && self::target($user) && !self::current($id)) {
+            wp_clear_auth_cookie();
+            nocache_headers();
+            wp_safe_redirect(wp_login_url(admin_url()));
+            exit;
+        }
+    }
+
+    public static function applicationPasswords(bool $available, \WP_User $user): bool
+    {
+        return $available && !self::target($user);
+    }
+
+    public static function render(): void
+    {
+        if (!self::enabled()) { return; }
+        $roles = self::config()['roles'] ?? [];
+        echo '<h2>' . esc_html__('Development role policy', 'ay-passkeys') . '</h2>';
+        echo '<p>' . esc_html__('Enable only after every affected user has registered a test passkey. Changing the policy invalidates previous passkey session markers. No production recovery is available.', 'ay-passkeys') . '</p>';
+        $status = isset($_GET['aypk_policy']) && is_string($_GET['aypk_policy']) ? sanitize_key(wp_unslash($_GET['aypk_policy'])) : '';
+        if ($status !== '') {
+            echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
+        }
+        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="aypk_policy" />';
+        wp_nonce_field('aypk_policy');
+        echo '<fieldset><legend>' . esc_html__('Roles requiring a passkey', 'ay-passkeys') . '</legend>';
+        foreach (wp_roles()->roles as $slug => $role) {
+            echo '<p><label><input type="checkbox" name="roles[]" value="' . esc_attr($slug) . '" ' .
+                checked(in_array($slug, $roles, true), true, false) . ' /> ' . esc_html(translate_user_role($role['name'])) . '</label></p>';
+        }
+        echo '</fieldset><p><label>' . esc_html__('Confirm current password', 'ay-passkeys') .
+            ' <input name="confirm_password" type="password" autocomplete="current-password" required maxlength="4096" /></label></p>';
+        submit_button(__('Save development policy', 'ay-passkeys'));
+        echo '</form>';
+    }
+
+    public static function save(): void
+    {
+        $status = 'rejected';
+        try {
+            if (!self::enabled() || !Profile::enabled() || !current_user_can('manage_options')
+                || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_ssl()
+                || !check_admin_referer('aypk_policy')
+                || ($_SERVER['HTTP_ORIGIN'] ?? '') !== Environment::origin(admin_url())) {
+                throw new \RuntimeException('Unauthorized');
+            }
+            $user = wp_get_current_user();
+            $password = $_POST['confirm_password'] ?? null;
+            if (!is_string($password) || strlen($password) > 16384
+                || !wp_check_password(wp_unslash($password), $user->user_pass, $user->ID)) {
+                throw new \RuntimeException('Password confirmation failed');
+            }
+            $roles = $_POST['roles'] ?? [];
+            if (!is_array($roles) || count($roles) > 100) { throw new \RuntimeException('Invalid roles'); }
+            $known = wp_roles()->roles;
+            foreach ($roles as &$role) {
+                if (!is_string($role)) { throw new \RuntimeException('Invalid role'); }
+                $role = wp_unslash($role);
+                if (!isset($known[$role])) { throw new \RuntimeException('Unknown role'); }
+            }
+            unset($role);
+            $roles = array_values(array_unique($roles));
+            sort($roles);
+            // Refuse interactive policy changes while the current account is protected.
+            // A later release needs passkey reauthentication and a real recovery procedure.
+            if (self::target($user)) { throw new \RuntimeException('Protected account policy changes disabled in preview'); }
+            if ($roles) {
+                $origin = Environment::origin(site_url());
+                if ($origin === null || $origin !== Environment::origin(admin_url())
+                    || (int)get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
+                    throw new \RuntimeException('Enrollment not ready');
+                }
+                global $wpdb;
+                $store = new Storage($wpdb);
+                $rp = (string)parse_url($origin, PHP_URL_HOST);
+                $offset = 0;
+                do {
+                    $users = get_users(['role__in'=>$roles,'number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
+                    foreach ($users as $affected) {
+                        if (!$store->listForUser($affected->ID, $rp)) { throw new \RuntimeException('User without credential'); }
+                    }
+                    $offset += count($users);
+                } while (count($users) === 100);
+            }
+            $config = ['roles'=>$roles,'generation'=>bin2hex(random_bytes(32))];
+            if (!update_option('aypk_dev_policy',$config,false)) { throw new \RuntimeException('Policy save failed'); }
+            $status = 'saved';
+        } catch (\Throwable $e) {
+            // Generic error; no secrets or account enumeration.
+        }
+        wp_safe_redirect(add_query_arg('aypk_policy',$status,admin_url('options-general.php?page=ay-passkeys')));
+        exit;
+    }
+}

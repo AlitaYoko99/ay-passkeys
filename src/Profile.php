@@ -21,7 +21,7 @@ final class Profile
 
     public static function render(\WP_User $user): void
     {
-        if ($user->ID !== get_current_user_id() || !current_user_can('manage_options')) {
+        if ($user->ID !== get_current_user_id() || !current_user_can('read')) {
             return;
         }
         echo '<h2>' . esc_html__('AY Passkeys (development preview)', 'ay-passkeys') . '</h2>';
@@ -78,10 +78,10 @@ final class Profile
 
     public static function enqueue(string $hook): void
     {
-        if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('manage_options')) {
+        if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('read')) {
             return;
         }
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.4.0', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.5.0', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
@@ -106,7 +106,7 @@ final class Profile
 
     private static function context(): array
     {
-        if (!self::enabled() || !current_user_can('manage_options') || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+        if (!self::enabled() || !current_user_can('read') || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
             || !check_ajax_referer('aypk_enroll', 'nonce', false)) {
             throw new \RuntimeException('Not authorized');
         }

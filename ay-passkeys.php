@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -20,6 +20,13 @@ require_once __DIR__ . '/src/Registration.php';
 require_once __DIR__ . '/src/Profile.php';
 require_once __DIR__ . '/src/Assertion.php';
 require_once __DIR__ . '/src/Login.php';
+require_once __DIR__ . '/src/Policy.php';
+
+add_filter('send_auth_cookies', [Policy::class, 'cookies'], PHP_INT_MAX, 6);
+add_filter('determine_current_user', [Policy::class, 'current'], PHP_INT_MAX);
+add_action('auth_redirect', [Policy::class, 'adminRedirect'], PHP_INT_MAX);
+add_filter('wp_is_application_passwords_available_for_user', [Policy::class, 'applicationPasswords'], PHP_INT_MAX, 2);
+add_action('admin_post_aypk_policy', [Policy::class, 'save']);
 
 add_action('login_form_login', [Login::class, 'native']);
 add_filter('authenticate', [Login::class, 'gate'], PHP_INT_MAX, 3);
@@ -58,7 +65,7 @@ function render_settings(): void
     ];
     echo '<div class="wrap"><h1>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h1>';
     echo '<div class="notice notice-warning inline"><p>' .
-        esc_html__('Development preview. Experimental login is limited to an explicitly configured test account. No production enforcement.', 'ay-passkeys') .
+        esc_html__('Development preview. Experimental login is limited to explicitly configured development users and roles. No production enforcement.', 'ay-passkeys') .
         '</p></div>';
     echo '<h2>' . esc_html__('Environment checks', 'ay-passkeys') . '</h2>';
     echo '<table class="widefat striped"><tbody>';
@@ -72,5 +79,7 @@ function render_settings(): void
         echo '<p>' . esc_html__('Candidate relying party ID:', 'ay-passkeys') . ' <code>' .
             esc_html((string) parse_url($origin, PHP_URL_HOST)) . '</code></p>';
     }
-    echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p></div>';
+    echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p>';
+    Policy::render();
+    echo '</div>';
 }

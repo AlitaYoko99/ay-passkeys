@@ -1,6 +1,6 @@
 # AY Passkeys
 
-Development preview v0.4.0. **No login protection is active.** See [architecture](docs/architecture.md).
+Development preview v0.5.0. **No login protection is active.** See [architecture](docs/architecture.md).
 
 ## Isolated development enrollment
 Do not install on a production site. On a disposable, non-multisite WordPress HTTPS test installation with a DNS hostname, run Composer install from the plugin directory using the committed lockfile. Set WP_ENVIRONMENT_TYPE to development or local and explicitly define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Only an administrator's own profile exposes the test enrollment. Confirm the current password, enter a name, and register a test passkey. Unscoped vendor dependencies must not be used alongside other plugins; namespace isolation is required before release. Test registrations are not yet suitable for later production enforcement.
@@ -13,3 +13,6 @@ Own-profile test credentials are listed, renamed and removed with current-passwo
 
 ## Development-only two-step login
 After enrolling a test credential, set AY_PASSKEYS_DEV_LOGIN_USER to that administrator's exact login name in wp-config.php. The native password flow for that account requires an assertion before a WordPress session is created. Test credential management is blocked while selected. Remove the constant to return to enrollment. Never use this preview in production; existing sessions, other cookie issuers, API/application passwords, recovery, atomic rate limits and production policies remain out of scope. Fixed admin redirect and non-remembered login for this preview.
+
+## Development role policy
+Settings > AY Passkeys allows selecting existing WordPress roles (including custom roles). Every affected existing user must have a test credential before activation. Explicit dev flag required. Protected sessions carry a server-side policy marker; unmarked sessions and ordinary cookie issuers are rejected. Application passwords disabled for protected accounts. Protected accounts cannot change the preview policy or manage credentials; server-side recovery is not yet implemented. No production use, no multisite. New/promoted users without enrollment are denied until a trusted enrollment/recovery process is implemented. Changes to the policy rotate the marker generation. The role preflight is not transactional against concurrent role changes.

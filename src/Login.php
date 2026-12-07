@@ -11,9 +11,7 @@ final class Login
 
     public static function target(\WP_User $user): bool
     {
-        return in_array(wp_get_environment_type(), ['local','development'], true)
-            && defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
-            && AY_PASSKEYS_DEV_LOGIN_USER !== '' && $user->user_login === AY_PASSKEYS_DEV_LOGIN_USER;
+        return Policy::target($user);
     }
 
     public static function native(): void { self::$native = true; }
@@ -83,7 +81,7 @@ final class Login
     public static function enqueue(): void
     {
         if (self::$pending === null) { return; }
-        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.4.0', true);
+        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.5.0', true);
         wp_localize_script('aypk-login','aypkLoginText',[
             'failed'=>__('Verification failed or was cancelled. Start again with your password.', 'ay-passkeys'),
             'working'=>__('Confirm your passkey…', 'ay-passkeys'),
@@ -109,7 +107,7 @@ final class Login
                 throw new \RuntimeException('Missing pending login');
             }
             $user = get_user_by('id', (int)$id);
-            if (!$user instanceof \WP_User || !self::target($user) || !user_can($user,'manage_options')) {
+            if (!$user instanceof \WP_User || !self::target($user)) {
                 throw new \RuntimeException('Invalid user');
             }
             global $wpdb;
@@ -127,13 +125,12 @@ final class Login
                 throw new \RuntimeException('Credential changed during verification');
             }
             $fresh = get_user_by('id', $user->ID);
-            if (!$fresh instanceof \WP_User || !self::target($fresh) || !user_can($fresh,'manage_options')
+            if (!$fresh instanceof \WP_User || !self::target($fresh)
                 || !hash_equals($user->user_pass,$fresh->user_pass)) { throw new \RuntimeException('Account changed'); }
         } catch (\Throwable $e) {
             wp_send_json_error(['message'=>__('Passkey verification failed.', 'ay-passkeys')],400);
             return;
         }
-        wp_set_auth_cookie($user->ID, false, true);
         wp_set_current_user($user->ID);
         do_action('wp_login', $user->user_login, $user);
         wp_send_json_success(['redirect'=>admin_url()]);
