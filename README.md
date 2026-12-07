@@ -1,6 +1,6 @@
 # AY Passkeys
 
-Development preview v0.6.3. **No login protection is active.** See [architecture](docs/architecture.md).
+Development preview v0.6.4. **No login protection is active.** See [architecture](docs/architecture.md).
 
 ## Isolated development enrollment
 Do not install on a production site. On a disposable, non-multisite WordPress HTTPS test installation with a DNS hostname, run Composer install from the plugin directory using the committed lockfile. Set WP_ENVIRONMENT_TYPE to development or local and explicitly define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Only an administrator's own profile exposes the test enrollment. Confirm the current password, enter a name, and register a test passkey. Unscoped vendor dependencies must not be used alongside other plugins; namespace isolation is required before release. Test registrations are not yet suitable for later production enforcement.
@@ -22,3 +22,5 @@ Development recovery: generate ten codes from a protected passkey-verified profi
 Policy activation now requires an unselected administrator or an enrolled administrator with unused recovery codes. Local CLI can provision codes before activation. Password confirmations share an atomic five-attempt/300-second budget.
 
 Protected recovery rotation and protected policy edits require fresh operation-bound WebAuthn verification as well as current password. Credential management for protected users remains restricted.
+
+Protected credential changes require fresh action-bound verification. Revocation requires a different remaining passkey and signs out existing sessions.

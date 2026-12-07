@@ -179,6 +179,25 @@ final class Storage
         ], ['%s', '%d', '%s']) === 1;
     }
 
+    /** Serialize all web credential mutations for one account, including unprotected removals. */
+    public function locked(int $user, callable $operation): mixed
+    {
+        if ($user<1) { throw new \InvalidArgumentException('Invalid lock owner'); }
+        $key='aypk:'.substr(hash('sha256',DB_NAME.':'.$this->credentials.':'.$user),0,59);
+        if ((string)$this->db->get_var($this->db->prepare('SELECT GET_LOCK(%s,5)',$key))!=='1') {
+            throw new \RuntimeException('Credential mutation lock unavailable');
+        }
+        try { return $operation(); }
+        finally { $this->db->get_var($this->db->prepare('SELECT RELEASE_LOCK(%s)',$key)); }
+    }
+
+    /** Caller holds the per-user mutation lock. Never remove the last key of a protected account. */
+    public function removeKeepingLast(int $user,string $rpId,string $hash): bool
+    {
+        if (count($this->listForUser($user,$rpId))<=1) { return false; }
+        return $this->remove($user,$rpId,$hash);
+    }
+
     /** Compare exact old record bytes; never overwrite a concurrent counter update or removed credential. */
     public function replaceVerified(int $user, string $rawId, string $rpId, string $previous, string $updated): bool
     {

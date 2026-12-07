@@ -4,10 +4,11 @@
     if(!cfg)return;
     const decode=v=>Uint8Array.from(atob(v.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-v.length%4)%4)),c=>c.charCodeAt(0));
     const encode=b=>btoa(Array.from(new Uint8Array(b),v=>String.fromCharCode(v)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-    window.aypkStepUp=async(operation,roles=[])=>{
+    window.aypkStepUp=async(operation,roles=[],fields={})=>{
         if(!window.isSecureContext||!window.PublicKeyCredential||new URL(cfg.url).origin!==location.origin)throw new Error('Unavailable');
         const body=new URLSearchParams({action:'aypk_stepup_begin',nonce:cfg.nonce,operation});
         for(const role of roles)body.append('roles[]',role);
+        for(const key of ['hash','label'])if(typeof fields[key]==='string')body.set(key,fields[key]);
         const response=await fetch(cfg.url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',body});
         const result=await response.json();
         if(!response.ok||!result.success)throw new Error('Verification unavailable');

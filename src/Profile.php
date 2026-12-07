@@ -30,12 +30,13 @@ final class Profile
             return;
         }
         $replacement = Login::target($user) && Policy::method($user,wp_get_session_token())==='recovery';
-        if (Login::target($user) && !$replacement) {
-            echo '<p>' . esc_html__('Test login is enabled. Disable it in the development configuration before managing test passkeys.', 'ay-passkeys') . '</p>';
+        $protected = Login::target($user);
+        if ($protected && !$replacement && Policy::method($user,wp_get_session_token())!=='passkey') {
+            echo '<p>' . esc_html__('Sign in with a passkey to manage your credentials.', 'ay-passkeys') . '</p>';
             return;
         }
-        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : __('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys')) . '</p>';
-        echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '">';
+        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys'))) . '</p>';
+        echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '" data-stepup="' . ($protected && !$replacement ? '1' : '0') . '">';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
         echo '<p><label for="aypk-label">' . esc_html__('Passkey name', 'ay-passkeys') . '</label> ';
@@ -86,11 +87,14 @@ final class Profile
         if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('read')) {
             return;
         }
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.6.0', true);
+        $user=wp_get_current_user();
+        $method=Policy::method($user,wp_get_session_token());
+        $step=Login::target($user) && $method==='passkey';
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.6.4', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
-            'success' => Login::target(wp_get_current_user()) ? __('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys') : __('Test passkey registered. Login protection is still disabled.', 'ay-passkeys'),
+            'success' => Login::target($user) ? ($method==='recovery'?__('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys'):__('Additional passkey registered.', 'ay-passkeys')) : __('Test passkey registered. Login protection is still disabled.', 'ay-passkeys'),
             'unsupported' => __('This browser does not support WebAuthn in this context.', 'ay-passkeys'),
             'working' => __('Waiting for passkey confirmation…', 'ay-passkeys'),
             'manageFailed' => __('Unable to change passkey. Confirm your current password and try again.', 'ay-passkeys'),
@@ -120,7 +124,7 @@ final class Profile
             throw new \RuntimeException('Invalid origin');
         }
         $user = wp_get_current_user();
-        if (Login::target($user) && Policy::method($user,wp_get_session_token())!=='recovery') { throw new \RuntimeException('Management disabled during test login'); }
+        if (Login::target($user) && !in_array(Policy::method($user,wp_get_session_token()),['passkey','recovery'],true)) { throw new \RuntimeException('Verified session required'); }
         $session = wp_get_session_token();
         if (!$user->exists() || strlen($session) < 32) {
             throw new \RuntimeException('No session');
@@ -128,7 +132,7 @@ final class Profile
         // This preview intentionally uses an unscoped vendor tree ONLY on isolated development sites.
         require_once dirname(__DIR__) . '/vendor/autoload.php';
         global $wpdb;
-        return [$origin, $user, hash_hmac('sha256', $session, $user->user_pass), new Storage($wpdb)];
+        return [$origin, $user, Policy::flowBinding($user,$session), new Storage($wpdb)];
     }
 
     public static function handle(int $id, string $origin): string
@@ -159,6 +163,9 @@ final class Profile
         try {
             [$origin, $user, $binding, $store] = self::context();
             self::confirmPassword($user);
+            if (Login::target($user) && Policy::method($user,wp_get_session_token())==='passkey') {
+                StepUp::verify('credential_add',[]);
+            }
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 if (!$store->install()) {
                     throw new \RuntimeException('Schema installation failed');
@@ -197,8 +204,16 @@ final class Profile
             if ($label === '' || strlen($label) > 100) {
                 $label = 'Passkey';
             }
-            $store->insertVerified($user->ID, $result['id'], $options['rp']['id'], $result['record'], $label);
-            if (Login::target($user)) { Recovery::log($user->ID,'replacement_enrolled'); }
+            $store->locked($user->ID,static function() use ($user,$store,$result,$options,$label,$binding): void {
+                $fresh=get_user_by('id',$user->ID);
+                if (!$fresh instanceof \WP_User || !hash_equals($binding,Policy::flowBinding($fresh,wp_get_session_token()))
+                    || (Policy::target($fresh) && !Policy::verified($fresh,wp_get_session_token()))
+                    || count($store->listForUser($fresh->ID,$options['rp']['id']))>=100) {
+                    throw new \RuntimeException('Registration context changed');
+                }
+                $store->insertVerified($fresh->ID,$result['id'],$options['rp']['id'],$result['record'],$label);
+            });
+            if (Login::target($user)) { Recovery::log($user->ID,Policy::method($user,wp_get_session_token())==='recovery'?'replacement_enrolled':'credential_added'); }
         } catch (\Throwable $e) {
             wp_send_json_error(['message' => __('Registration could not be completed.', 'ay-passkeys')], 400);
             return;
@@ -210,7 +225,8 @@ final class Profile
     {
         try {
             [$origin, $user, $binding, $store] = self::context();
-            if (Login::target($user)) { throw new \RuntimeException('Protected management disabled'); }
+            $protected=Login::target($user);
+            if ($protected && Policy::method($user,wp_get_session_token())!=='passkey') { throw new \RuntimeException('Protected management requires passkey'); }
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing schema');
             }
@@ -218,20 +234,36 @@ final class Profile
             $rp = (string) parse_url($origin, PHP_URL_HOST);
             $hash = self::post('hash', 64);
             $operation = self::post('operation', 16);
-            if ($operation === 'rename') {
-                $label = sanitize_text_field(self::post('label', 400));
-                if (!$store->rename($user->ID, $rp, $hash, $label)) {
-                    throw new \RuntimeException('Rename failed');
+            $data=$store->locked($user->ID,static function() use($store,$user,$protected,$binding,$rp,$hash,$operation): array {
+                $fresh=get_user_by('id',$user->ID);
+                if (!$fresh instanceof \WP_User || !hash_equals($binding,Policy::flowBinding($fresh,wp_get_session_token()))
+                    || $protected!==Policy::target($fresh)) { throw new \RuntimeException('Management context changed'); }
+                if ($operation==='rename') {
+                    $label=sanitize_text_field(self::post('label',400));
+                    if ($protected) { StepUp::verify('credential_rename',[$hash,$label]); }
+                    if (!$store->rename($user->ID,$rp,$hash,$label)) { throw new \RuntimeException('Rename failed'); }
+                    Recovery::log($user->ID,'credential_renamed');
+                    return ['label'=>$label];
                 }
-                $data = ['label' => $label];
-            } elseif ($operation === 'remove') {
-                if (!$store->remove($user->ID, $rp, $hash)) {
-                    throw new \RuntimeException('Removal failed');
+                if ($operation==='remove') {
+                    if ($protected) {
+                        $proof=StepUp::verify('credential_remove',[$hash]);
+                        if (hash_equals($hash,$proof) || !$store->removeKeepingLast($user->ID,$rp,$hash)) {
+                            throw new \RuntimeException('A different remaining credential is required');
+                        }
+                    } elseif (!$store->remove($user->ID,$rp,$hash)) { throw new \RuntimeException('Removal failed'); }
+                    Recovery::log($user->ID,'credential_removed');
+                    if ($protected) {
+                        // Invalidate all prior sessions and pending flows after revocation.
+                        update_user_meta($user->ID,'aypk_dev_role_epoch',bin2hex(random_bytes(32)));
+                        \WP_Session_Tokens::get_instance($user->ID)->destroy_all();
+                        $store->revokeChallenges($user->ID);
+                        return ['removed'=>true,'redirect'=>wp_login_url(admin_url('profile.php'))];
+                    }
+                    return ['removed'=>true];
                 }
-                $data = ['removed' => true];
-            } else {
                 throw new \InvalidArgumentException('Invalid operation');
-            }
+            });
         } catch (\Throwable $e) {
             wp_send_json_error(['message' => __('Unable to manage passkey.', 'ay-passkeys')], 400);
             return;

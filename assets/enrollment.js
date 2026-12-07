@@ -50,7 +50,8 @@
         lock(true);
         status.textContent = cfg.working;
         try {
-            const pending = post('aypk_enroll_begin', {password: password.value});
+            const proof = root.dataset.stepup==='1' ? await window.aypkStepUp('credential_add') : {};
+            const pending = post('aypk_enroll_begin', {password: password.value,...proof});
             password.value = '';
             const issued = await pending;
             const publicKey = issued.options;
@@ -90,14 +91,18 @@
         lock(true);
         try {
             const field = row.querySelector('.aypk-row-label');
-            const pending = post('aypk_manage', {operation, hash: row.dataset.aypkId,
-                label: field.value, password: password.value});
+            const hash=row.dataset.aypkId;
+            const name=field.value;
+            const proof=root.dataset.stepup==='1'?await window.aypkStepUp('credential_'+operation,[],{hash,label:name}):{};
+            const pending = post('aypk_manage', {operation, hash,
+                label: name, password: password.value,...proof});
             password.value = '';
             const data = await pending;
             if (operation === 'remove') {
                 row.remove();
                 updateEmpty();
                 status.textContent = cfg.removed;
+                if(data.redirect && new URL(data.redirect).origin===location.origin) location.assign(data.redirect);
             } else {
                 field.value = data.label;
                 status.textContent = cfg.renamed;

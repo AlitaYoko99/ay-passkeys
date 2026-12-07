@@ -43,6 +43,20 @@ final class StepUp
         return $roles;
     }
 
+    public static function credentialPayload(string $operation): array
+    {
+        if ($operation==='credential_add') { return []; }
+        $hash=self::field('hash',64);
+        if (!preg_match('/^[a-f0-9]{64}$/D',$hash)) { throw new \InvalidArgumentException('Invalid credential identifier'); }
+        if ($operation==='credential_remove') { return [$hash]; }
+        if ($operation==='credential_rename') {
+            $label=sanitize_text_field(self::field('label',400));
+            if ($label===''||strlen($label)>100) { throw new \InvalidArgumentException('Invalid label'); }
+            return [$hash,$label];
+        }
+        throw new \InvalidArgumentException('Invalid operation');
+    }
+
     private static function binding(\WP_User $user,string $session,string $action,array $payload): string
     {
         return Policy::flowBinding($user,hash_hmac('sha256',json_encode([$action,$payload],JSON_THROW_ON_ERROR),$session));
@@ -57,13 +71,19 @@ final class StepUp
             $action=self::field('operation',32);
             $payload=match($action) {
                 'recovery_rotate'=>[],
+                'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action),
                 'policy_save'=>current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
             };
             // Bound outstanding requests as well as password confirmations; separate ceremony budget is a later refinement.
             if (!Throttle::reserve($user->ID)) { throw new \RuntimeException('Throttled'); }
             $rp=(string)parse_url($origin,PHP_URL_HOST);
-            $options=Assertion::options($origin,$store->listForUser($user->ID,$rp));
+            $rows=$store->listForUser($user->ID,$rp);
+            if ($action==='credential_remove') {
+                // Require proof of a key that will remain usable, not the key being revoked.
+                $rows=array_values(array_filter($rows,static fn($row)=>$row['credential_hash']!==$payload[0]));
+            }
+            $options=Assertion::options($origin,$rows);
             $store->purgeExpired();
             $issued=$store->issue($user->ID,self::binding($user,$session,$action,$payload),'stepup',$options);
         } catch (\Throwable $e) {
@@ -74,7 +94,7 @@ final class StepUp
     }
 
     /** Invoke only inside the separately authorized operation endpoint. */
-    public static function verify(string $action,array $payload): void
+    public static function verify(string $action,array $payload): string
     {
         [$user,$session,$origin,$store]=self::context();
         $binding=self::binding($user,$session,$action,$payload);
@@ -91,6 +111,7 @@ final class StepUp
             || Policy::method($user,$session)!=='passkey') {
             throw new \RuntimeException('Verification context changed');
         }
+        return hash('sha256',$raw);
     }
 
     public static function enqueue(string $hook): void
@@ -98,7 +119,7 @@ final class StepUp
         if (!in_array($hook,['profile.php','settings_page_ay-passkeys'],true)||!Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (!Policy::target($user)||Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.3',true);
+        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.4',true);
         wp_localize_script('aypk-stepup','aypkStepUpConfig',[
             'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('aypk_stepup'),
             'failed'=>__('Additional passkey verification failed. No change was made.','ay-passkeys'),
