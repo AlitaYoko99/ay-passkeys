@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Authentication is not enabled yet.
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -14,6 +14,9 @@ if (!defined('ABSPATH')) {
     exit;
 }
 require_once __DIR__ . '/src/Environment.php';
+require_once __DIR__ . '/src/Storage.php';
+
+// Storage is deliberately not provisioned until the enrollment integration is ready.
 
 add_action('admin_menu', static function (): void {
     add_options_page(

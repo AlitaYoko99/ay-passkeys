@@ -10,5 +10,5 @@
     "web-auth/webauthn-lib": "5.3.18"
   },
   "config": {"platform": {"php": "8.2.0"}, "sort-packages": true, "allow-plugins": false},
-  "scripts": {"test": "php tests/environment.php"}
+  "scripts": {"test": ["php tests/environment.php", "php tests/storage.php"]}
 }
