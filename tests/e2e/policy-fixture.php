@@ -14,6 +14,16 @@ switch ($argv[2] ?? '') {
         if (is_wp_error($result)) { throw new RuntimeException('Application password fixture failed'); }
         echo $result[0];
         break;
+    case 'role-cycle':
+        $before = get_user_meta($user->ID, 'aypk_dev_role_epoch', true);
+        $user->remove_role('aypk_custom_editor');
+        $user->add_role('aypk_custom_editor');
+        $after = get_user_meta($user->ID, 'aypk_dev_role_epoch', true);
+        if (!is_string($after) || strlen($after) !== 64 || $before === $after) {
+            throw new RuntimeException('Role transition epoch did not rotate');
+        }
+        echo 'cycled';
+        break;
     case 'unmarked':
         $expiry = time()+600;
         $token = WP_Session_Tokens::get_instance($user->ID)->create($expiry);

@@ -28,10 +28,43 @@ final class Policy
 
     private static function mark(\WP_User $user): string
     {
+        $roles = $user->roles;
+        sort($roles, SORT_STRING);
         return hash_hmac('sha256', wp_json_encode([
             $user->ID, $user->user_pass, self::config()['generation'] ?? '',
+            $roles, get_user_meta($user->ID, 'aypk_dev_role_epoch', true),
             Environment::origin(site_url()), defined('AY_PASSKEYS_DEV_LOGIN_USER') ? AY_PASSKEYS_DEV_LOGIN_USER : '',
         ]), wp_salt('auth'));
+    }
+
+    /** Revoke previous proof on supported WordPress role changes, including remove/re-add. */
+    private static function revokeForRoleChange(int $id, array $previousRoles): void
+    {
+        if (!self::enabled()) { return; }
+        $user = get_user_by('id', $id);
+        $selected = self::config()['roles'] ?? [];
+        if (!$user instanceof \WP_User || (!self::target($user)
+            && (!is_array($selected) || !array_intersect($selected, $previousRoles)))) {
+            return;
+        }
+        // The independent epoch also invalidates pending password+passkey ceremonies.
+        update_user_meta($id, 'aypk_dev_role_epoch', bin2hex(random_bytes(32)));
+        \WP_Session_Tokens::get_instance($id)->destroy_all();
+    }
+
+    public static function roleSet(int $id, string $role, array $oldRoles): void
+    {
+        self::revokeForRoleChange($id, $oldRoles);
+    }
+
+    public static function roleAdded(int $id, string $role): void
+    {
+        self::revokeForRoleChange($id, [$role]);
+    }
+
+    public static function roleRemoved(int $id, string $role): void
+    {
+        self::revokeForRoleChange($id, [$role]);
     }
 
     public static function flowBinding(\WP_User $user, string $secret): string

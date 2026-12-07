@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.5.0
+ * Version: 0.5.1
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -27,6 +27,9 @@ add_filter('determine_current_user', [Policy::class, 'current'], PHP_INT_MAX);
 add_action('auth_redirect', [Policy::class, 'adminRedirect'], PHP_INT_MAX);
 add_filter('wp_is_application_passwords_available_for_user', [Policy::class, 'applicationPasswords'], PHP_INT_MAX, 2);
 add_action('admin_post_aypk_policy', [Policy::class, 'save']);
+add_action('set_user_role', [Policy::class, 'roleSet'], 10, 3);
+add_action('add_user_role', [Policy::class, 'roleAdded'], 10, 2);
+add_action('remove_user_role', [Policy::class, 'roleRemoved'], 10, 2);
 
 add_action('login_form_login', [Login::class, 'native']);
 add_filter('authenticate', [Login::class, 'gate'], PHP_INT_MAX, 3);
