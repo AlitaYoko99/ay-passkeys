@@ -159,15 +159,8 @@ final class Recovery
                 || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || !check_ajax_referer('aypk_recovery','nonce',false)
                 || Policy::method($user,wp_get_session_token())!=='passkey'
                 || !is_string($password) || strlen($password)>16384) { throw new \RuntimeException('Unauthorized'); }
-            // Same development throttle used for password reauthentication. Atomic production limits are open.
-            $limit='aypk_dev_attempt_'.$user->ID;
-            $attempts=(int)get_transient($limit);
-            if ($attempts>=5) { throw new \RuntimeException('Throttled'); }
-            set_transient($limit,$attempts+1,300);
             $password=wp_unslash($password);
-            if (strlen($password)>4096 || !wp_check_password($password,$user->user_pass,$user->ID)) {
-                throw new \RuntimeException('Password confirmation failed');
-            }
+            if (!Throttle::confirm($user,$password)) { throw new \RuntimeException('Password confirmation failed'); }
             unset($password);
             $codes=self::generate($user->ID);
             self::log($user->ID,'codes_generated');
@@ -195,10 +188,10 @@ final class Recovery
     /** Local server administrator only; no web bypass and password is still required at login. */
     public static function cli(array $args,array $assoc): void
     {
-        if (!defined('WP_CLI') || !WP_CLI || !Profile::enabled() || count($args)!==1
+        if (PHP_SAPI!=='cli' || !defined('WP_CLI') || !WP_CLI || !Profile::enabled() || count($args)!==1
             || !ctype_digit($args[0]) || (int)$args[0]<1) { \WP_CLI::error('Use on an isolated enabled development site: wp ay-passkeys recovery <user-id>'); }
         $user=get_user_by('id',(int)$args[0]);
-        if (!$user instanceof \WP_User || !Policy::target($user)) { \WP_CLI::error('User must exist and be protected.'); }
+        if (!$user instanceof \WP_User) { \WP_CLI::error('User must exist.'); }
         \WP_CLI::confirm('Replace all recovery codes for this account?',$assoc);
         try {
             global $wpdb;

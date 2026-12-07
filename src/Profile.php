@@ -146,15 +146,8 @@ final class Profile
 
     private static function confirmPassword(\WP_User $user): void
     {
-        // Coarse development throttle; production requires atomic rate limits.
-        $limit = 'aypk_dev_attempt_' . $user->ID;
-        $attempts = (int) get_transient($limit);
-        if ($attempts >= 5) {
-            throw new \RuntimeException('Too many attempts');
-        }
-        set_transient($limit, $attempts + 1, 300);
         $password = self::post('password', 16384);
-        $valid = strlen($password) <= 4096 && wp_check_password($password, $user->user_pass, $user->ID);
+        $valid = Throttle::confirm($user,$password);
         unset($password);
         if (!$valid) {
             throw new \RuntimeException('Password confirmation failed');

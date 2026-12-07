@@ -146,7 +146,7 @@ final class Policy
         if (!self::enabled()) { return; }
         $roles = self::config()['roles'] ?? [];
         echo '<h2>' . esc_html__('Development role policy', 'ay-passkeys') . '</h2>';
-        echo '<p>' . esc_html__('Enable only after every affected user has registered a test passkey. Changing the policy invalidates previous passkey session markers. No production recovery is available.', 'ay-passkeys') . '</p>';
+        echo '<p>' . esc_html__('Enable only after every affected user has registered a test passkey. At least one administrator must remain unselected or have a passkey and unused recovery codes. Changing the policy invalidates previous passkey session markers.', 'ay-passkeys') . '</p>';
         $status = isset($_GET['aypk_policy']) && is_string($_GET['aypk_policy']) ? sanitize_key(wp_unslash($_GET['aypk_policy'])) : '';
         if ($status !== '') {
             echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
@@ -164,6 +164,29 @@ final class Policy
         echo '</form>';
     }
 
+    /** Activation guard only: require a remaining administrator or an enrolled administrator with recovery. */
+    private static function assertAdminRecovery(array $roles): void
+    {
+        if (!$roles) { return; }
+        $origin=Environment::origin(site_url());
+        if ($origin===null) { throw new \RuntimeException('Invalid recovery origin'); }
+        $rp=(string)parse_url($origin,PHP_URL_HOST);
+        global $wpdb;
+        $store=new Storage($wpdb);
+        $offset=0;
+        do {
+            $users=get_users(['number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
+            foreach ($users as $admin) {
+                if (!user_can($admin,'manage_options')) { continue; }
+                $named=defined('AY_PASSKEYS_DEV_LOGIN_USER') && AY_PASSKEYS_DEV_LOGIN_USER===$admin->user_login;
+                if (!$named && !array_intersect($roles,$admin->roles)) { return; }
+                if ($store->listForUser($admin->ID,$rp) && Recovery::remaining($admin->ID)>0) { return; }
+            }
+            $offset+=count($users);
+        } while(count($users)===100);
+        throw new \RuntimeException('No administrator recovery path');
+    }
+
     public static function save(): void
     {
         $status = 'rejected';
@@ -177,7 +200,7 @@ final class Policy
             $user = wp_get_current_user();
             $password = $_POST['confirm_password'] ?? null;
             if (!is_string($password) || strlen($password) > 16384
-                || !wp_check_password(wp_unslash($password), $user->user_pass, $user->ID)) {
+                || !Throttle::confirm($user,wp_unslash($password))) {
                 throw new \RuntimeException('Password confirmation failed');
             }
             $roles = $_POST['roles'] ?? [];
@@ -212,6 +235,7 @@ final class Policy
                     $offset += count($users);
                 } while (count($users) === 100);
             }
+            self::assertAdminRecovery($roles);
             $config = ['roles'=>$roles,'generation'=>bin2hex(random_bytes(32))];
             if (!update_option('aypk_dev_policy',$config,false)) { throw new \RuntimeException('Policy save failed'); }
             $status = 'saved';

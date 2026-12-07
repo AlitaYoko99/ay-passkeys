@@ -1,6 +1,6 @@
 # AY Passkeys
 
-Development preview v0.6.1. **No login protection is active.** See [architecture](docs/architecture.md).
+Development preview v0.6.2. **No login protection is active.** See [architecture](docs/architecture.md).
 
 ## Isolated development enrollment
 Do not install on a production site. On a disposable, non-multisite WordPress HTTPS test installation with a DNS hostname, run Composer install from the plugin directory using the committed lockfile. Set WP_ENVIRONMENT_TYPE to development or local and explicitly define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Only an administrator's own profile exposes the test enrollment. Confirm the current password, enter a name, and register a test passkey. Unscoped vendor dependencies must not be used alongside other plugins; namespace isolation is required before release. Test registrations are not yet suitable for later production enforcement.
@@ -18,3 +18,5 @@ After enrolling a test credential, set AY_PASSKEYS_DEV_LOGIN_USER to that admini
 Settings > AY Passkeys allows selecting existing WordPress roles (including custom roles). Every affected existing user must have a test credential before activation. Explicit dev flag required. Protected sessions carry a server-side policy marker; unmarked sessions and ordinary cookie issuers are rejected. Application passwords disabled for protected accounts. Protected accounts cannot change the preview policy or manage credentials; server-side recovery is not yet implemented. No production use, no multisite. New/promoted users without enrollment are denied until a trusted enrollment/recovery process is implemented. Changes to the policy rotate the marker generation. The role preflight is not transactional against concurrent role changes.
 
 Development recovery: generate ten codes from a protected passkey-verified profile with current password. Alternatively, on the local development server use `wp ay-passkeys recovery <user-id>` after explicit confirmation. Password remains required. Recovery sessions expire server-side after 15 minutes and support replacement enrollment. Do not use on production.
+
+Policy activation now requires an unselected administrator or an enrolled administrator with unused recovery codes. Local CLI can provision codes before activation. Password confirmations share an atomic five-attempt/300-second budget.

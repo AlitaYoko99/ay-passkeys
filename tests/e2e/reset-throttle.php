@@ -6,4 +6,7 @@ if (wp_get_environment_type() !== 'development' || site_url() !== 'https://aypk.
 }
 $user = get_user_by('login', 'aypk-admin');
 if (!$user instanceof WP_User) { throw new RuntimeException('Missing fixture user'); }
-delete_transient('aypk_dev_attempt_' . $user->ID);
+global $wpdb;
+if ((int)get_option('aypk_dev_limits_schema',0)===1) {
+    $wpdb->delete($wpdb->prefix.'aypk_limits',['user_id'=>$user->ID],['%d']);
+}
