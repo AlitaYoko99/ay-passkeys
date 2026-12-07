@@ -70,25 +70,55 @@ final class Login
         return $denied;
     }
 
-    public static function message(string $message): string
+    /** A correct password is a pending login, not a visible password failure. */
+    public static function pendingScreen(string $username,\WP_Error $error): void
     {
-        if (self::$pending === null) { return $message; }
-        $data = wp_json_encode(self::$pending);
-        if (!is_string($data)) { return $message; }
-        return $message . '<div id="aypk-login" class="message" data-flow="' . esc_attr($data) . '">'
-            . '<p>' . esc_html__('Password accepted. Confirm your passkey to finish signing in.', 'ay-passkeys') . '</p>'
-            . (!empty(self::$pending['options']['allowCredentials']) ? '<p><button type="button" class="button button-primary" id="aypk-verify">' . esc_html__('Verify passkey', 'ay-passkeys') . '</button></p>' : '')
-            . (self::$pending['hasRecovery'] ? '<p><label for="aypk-recovery-code">' . esc_html__('Or use a recovery code', 'ay-passkeys') . '</label><input id="aypk-recovery-code" type="text" autocomplete="off" maxlength="35" /></p><p><button type="button" class="button" id="aypk-use-recovery">' . esc_html__('Use recovery code', 'ay-passkeys') . '</button></p>' : '')
-            . '<p id="aypk-login-status" role="status" aria-live="polite"></p></div>';
+        if (!self::$native || self::$pending===null || $error->get_error_code()!=='aypk_required'
+            || !function_exists('login_header') || !function_exists('login_footer')) { return; }
+        nocache_headers();
+        status_header(200);
+        $data=wp_json_encode(self::$pending);
+        if (!is_string($data)) { return; }
+        $hasKey=!empty(self::$pending['options']['allowCredentials']);
+        $hasRecovery=self::$pending['hasRecovery'];
+        login_header(__('Verify your passkey','ay-passkeys'),'',new \WP_Error());
+        echo '<main id="aypk-login" data-flow="'.esc_attr($data).'" aria-labelledby="aypk-login-title">';
+        echo '<h2 id="aypk-login-title">'.esc_html($hasKey?__('Confirm your passkey','ay-passkeys'):__('Sign in with a backup code','ay-passkeys')).'</h2>';
+        echo '<p id="aypk-passkey-intro"'.($hasKey?'':' hidden').'>'.esc_html__('Confirm on your device to finish signing in.','ay-passkeys').'</p>';
+        if ($hasKey) {
+            echo '<button type="button" class="button button-primary aypk-primary" id="aypk-verify">'.esc_html__('Continue with passkey','ay-passkeys').'</button>';
+        }
+        if ($hasRecovery) {
+            if ($hasKey) {
+                echo '<p class="aypk-alternative"><button type="button" class="button-link" id="aypk-show-recovery" aria-controls="aypk-recovery-panel" aria-expanded="false">'.esc_html__('Use a backup code instead','ay-passkeys').'</button></p>';
+            }
+            echo '<div id="aypk-recovery-panel"'.($hasKey?' hidden':'').'>';
+            echo '<p><label for="aypk-recovery-code">'.esc_html__('Backup code','ay-passkeys').'</label><input id="aypk-recovery-code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="35" /></p>';
+            echo '<button type="button" class="button button-primary aypk-primary" id="aypk-use-recovery">'.esc_html__('Sign in','ay-passkeys').'</button>';
+            if ($hasKey) {
+                echo '<p class="aypk-alternative"><button type="button" class="button-link" id="aypk-back-passkey">'.esc_html__('Use a passkey instead','ay-passkeys').'</button></p>';
+            }
+            echo '</div>';
+        }
+        echo '<p id="aypk-login-status" role="status" aria-live="polite"></p>';
+        echo '<p class="aypk-alternative"><a href="'.esc_url(wp_login_url()).'">'.esc_html__('Back to sign in','ay-passkeys').'</a></p>';
+        echo '</main>';
+        login_footer();
+        exit;
     }
 
     public static function enqueue(): void
     {
         if (self::$pending === null) { return; }
-        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.7.2', true);
+        wp_enqueue_style('aypk-login',plugins_url('assets/login.css',dirname(__DIR__).'/ay-passkeys.php'),[],'0.7.3');
+        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.7.3', true);
         wp_localize_script('aypk-login','aypkLoginText',[
-            'failed'=>__('Verification failed or was cancelled. Start again with your password.', 'ay-passkeys'),
-            'working'=>__('Confirm your passkey…', 'ay-passkeys'),
+            'failed'=>__('Verification failed. Sign in again to retry.', 'ay-passkeys'),
+            'cancelled'=>__('Passkey confirmation was cancelled. You can try again or use a backup code.', 'ay-passkeys'),
+            'working'=>__('Waiting for confirmation on your device…', 'ay-passkeys'),
+            'confirming'=>__('Signing in…', 'ay-passkeys'),
+            'recoveryTitle'=>__('Sign in with a backup code','ay-passkeys'),
+            'passkeyTitle'=>__('Confirm your passkey','ay-passkeys'),
         ]);
     }
 

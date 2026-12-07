@@ -8,6 +8,21 @@ const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',hea
 try{
     const context=await browser.newContext({ignoreHTTPSErrors:true});
     await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    await context.addInitScript(()=>{
+        if(!navigator.credentials)return;
+        const original=navigator.credentials.get.bind(navigator.credentials);
+        navigator.credentials.get=async options=>{
+            if(document.getElementById('aypk-login')&&options?.publicKey){
+                window.__aypkAutoRequested=true;
+                await new Promise((resolve,reject)=>{
+                    window.__aypkRelease=resolve;
+                    options.signal?.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+                });
+                if(options.signal?.aborted)throw new DOMException('Aborted','AbortError');
+            }
+            return original(options);
+        };
+    });
     const page=await context.newPage();
     page.setDefaultTimeout(20000);
     page.on('pageerror',e=>console.log('Browser exception: '+e.name));
@@ -56,13 +71,20 @@ try{
     assert.ok(!(await context.cookies()).some(c=>c.name.startsWith('wordpress_logged_in_')));
     assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),302);
     console.log('PASS: only administrator now requires second factor');
-    await page.locator('#aypk-verify').click();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    assert.equal(await page.locator('#loginform').count(),0);
+    assert.equal(await page.locator('#login_error').count(),0);
+    assert.equal(await page.locator('#aypk-recovery-code').isVisible(),false);
+    await page.evaluate(()=>window.__aypkRelease());
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
-    console.log('PASS: sole administrator signs in with registered passkey');
+    console.log('PASS: automatic passkey request, no repeated password form or red error, hidden backup code, successful login without extra click');
     await page.goto('about:blank');
     await context.clearCookies();
     await login();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.locator('#aypk-show-recovery').click();
+    assert.equal(await page.locator('#aypk-verify').isVisible(),false);
     await page.locator('#aypk-recovery-code').fill(codes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));

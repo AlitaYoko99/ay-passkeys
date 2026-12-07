@@ -12,6 +12,15 @@ let count = 0;
 const pass = name => { count++; console.log('PASS: ' + name); };
 try {
     const context = await browser.newContext({ignoreHTTPSErrors: true});
+    await context.addInitScript(()=>{
+        if(!navigator.credentials)return;
+        const original=navigator.credentials.get.bind(navigator.credentials);
+        let first=true;
+        navigator.credentials.get=options=>{
+            if(first&&document.getElementById('aypk-login')&&options?.publicKey){first=false;return Promise.reject(new DOMException('Fixture cancelled automatic prompt','NotAllowedError'));}
+            return original(options);
+        };
+    });
     // Fixture only: don't allow remote page resources or analytics.
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     const page = await context.newPage();
@@ -242,7 +251,7 @@ try {
     const policyContext = await browser.newContext({ignoreHTTPSErrors:true});
     await policyContext.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const settings = await policyContext.newPage();
-    await settings.goto(origin+'/wp-login.php');
+    await settings.goto(origin+'/wp-login.php',{waitUntil:'load'});
     await settings.locator('#user_login').fill('aypk-other');
     await settings.locator('#user_pass').fill(password);
     await Promise.all([settings.waitForURL(url=>url.pathname.startsWith('/wp-admin/')),settings.locator('#wp-submit').click()]);
@@ -369,6 +378,7 @@ try {
     await page.goto('about:blank');
     await context.clearCookies();
     await beginRoleLogin();
+    if(await page.locator('#aypk-show-recovery').isVisible())await page.locator('#aypk-show-recovery').click();
     await page.locator('#aypk-recovery-code').fill(previousCodes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForFunction(()=>document.querySelector('#aypk-login-status')?.textContent.includes('Verification failed'));
@@ -379,6 +389,7 @@ try {
     assert.equal(recoveryFixture('remove-test-credential'),'removed');
     await beginRoleLogin();
     assert.equal(await page.locator('#aypk-verify').count(),0);
+    if(await page.locator('#aypk-show-recovery').isVisible())await page.locator('#aypk-show-recovery').click();
     await page.locator('#aypk-recovery-code').fill(codes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
@@ -404,6 +415,7 @@ try {
     await page.goto('about:blank');
     await context.clearCookies();
     await beginRoleLogin();
+    if(await page.locator('#aypk-show-recovery').isVisible())await page.locator('#aypk-show-recovery').click();
     await page.locator('#aypk-recovery-code').fill(codes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForFunction(()=>document.querySelector('#aypk-login-status')?.textContent.includes('Verification failed'));

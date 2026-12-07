@@ -1,11 +1,11 @@
-# AY Passkeys v0.7.2 – preview
+# AY Passkeys v0.7.3 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
 1. Open Settings > AY Passkeys, then Manage my passkeys.
 2. Register your passkey in your profile.
 3. Create recovery codes, save them offline, then activate personal protection. No second administrator or role selection is needed.
-4. Sign in with password and passkey. Recovery codes are one-use and require the password. Additional passkeys can be managed in your profile.
+4. Sign in with your password; the native passkey prompt starts automatically. A backup code is an optional alternative. Recovery codes are one-use and require the password. Additional passkeys can be managed in your profile.
 5. Optional advanced role policy is available for larger installations. Existing configured policies and personal protection persist on update.
 6. Server recovery: `wp ay-passkeys recovery <user-id>`, or temporarily deactivate the plugin/rename its folder using server access. Restoring the plugin restores stored protection.
 
