@@ -35,7 +35,7 @@ define('DISABLE_WP_CRON', true);
 define('AUTOMATIC_UPDATER_DISABLED', true);
 // The fixture backend is bound to loopback and reachable only through its TLS proxy.
 $_SERVER['HTTPS'] = 'on';
-define('ABSPATH', __DIR__ . '/');
+if (!defined('ABSPATH')) { define('ABSPATH', __DIR__ . '/'); }
 require_once ABSPATH . 'wp-settings.php';
 PHP
 # Each run has independent WordPress cookie secrets.

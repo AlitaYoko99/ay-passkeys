@@ -7,8 +7,14 @@ $user = get_user_by('login', 'aypk-admin');
 if (!$user instanceof WP_User) { throw new RuntimeException('Missing fixture user'); }
 if (($argv[2] ?? '') === 'worker') {
     $input = json_decode(stream_get_contents(STDIN), true, 16, JSON_THROW_ON_ERROR);
+    echo "ready\n";
+    fflush(STDOUT);
     $deadline = microtime(true) + 10;
-    while (!is_file($input['barrier']) && microtime(true) < $deadline) { usleep(1000); }
+    do {
+        clearstatcache(true, $input['barrier']);
+        if (is_file($input['barrier'])) { break; }
+        usleep(1000);
+    } while (microtime(true) < $deadline);
     if (!is_file($input['barrier'])) { exit(2); }
     echo $store->consume($user->ID, $input['binding'], 'register', $input['token']) === null ? '0' : '1';
     exit;
@@ -28,7 +34,10 @@ try {
         fclose($pipes[0]);
         $workers[] = [$process, $pipes[1], $pipes[2]];
     }
-    touch($barrier);
+    foreach ($workers as [$process, $stdout, $stderr]) {
+        if (fgets($stdout) !== "ready\n") { throw new RuntimeException('Race worker did not reach barrier'); }
+    }
+    if (!touch($barrier)) { throw new RuntimeException('Barrier release failed'); }
     $results = [];
     foreach ($workers as [$process,$stdout,$stderr]) {
         $result = stream_get_contents($stdout);
@@ -42,5 +51,10 @@ try {
     if ($results !== ['0','1']) { throw new RuntimeException('Challenge was not consumed exactly once'); }
     echo "Real MySQL: two independent concurrent consumers, exactly one successful.\n";
 } finally {
+    foreach ($workers as [$process, $stdout, $stderr]) {
+        if (is_resource($stdout)) { fclose($stdout); }
+        if (is_resource($stderr)) { fclose($stderr); }
+        if (is_resource($process)) { proc_terminate($process); proc_close($process); }
+    }
     if (is_file($barrier)) { unlink($barrier); }
 }
