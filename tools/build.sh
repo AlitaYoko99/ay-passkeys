@@ -19,6 +19,9 @@ cp tools/scoper.inc.php "$work/input/scoper.inc.php"
     cd "$work/input"
     php "$work/scoper.phar" add-prefix --config=scoper.inc.php --output-dir="$work/scoped" --no-interaction
 )
+# Composer derives its global initialization class from the lock hash by default.
+# Use a private suffix so a second plugin with the identical lock can coexist.
+composer --working-dir="$work/scoped" config autoloader-suffix AYPKVendor070
 composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authoritative --no-plugins --no-scripts
 pkg="$work/package/ay-passkeys"
 cp -R ay-passkeys.php src assets readme.txt README.md LICENSE composer.json composer.lock "$pkg/"
