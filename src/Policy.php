@@ -34,6 +34,11 @@ final class Policy
         ]), wp_salt('auth'));
     }
 
+    public static function flowBinding(\WP_User $user, string $secret): string
+    {
+        return hash_hmac('sha256', $secret, self::mark($user));
+    }
+
     public static function verified(\WP_User $user, string $token): bool
     {
         if ($token === '') { return false; }

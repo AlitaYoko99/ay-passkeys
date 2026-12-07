@@ -35,7 +35,7 @@ final class Login
 
     private static function binding(\WP_User $user, string $secret): string
     {
-        return hash_hmac('sha256', $secret, $user->user_pass);
+        return Policy::flowBinding($user, $secret);
     }
 
     public static function gate($result, $username, $password)
@@ -127,6 +127,7 @@ final class Login
             $fresh = get_user_by('id', $user->ID);
             if (!$fresh instanceof \WP_User || !self::target($fresh)
                 || !hash_equals($user->user_pass,$fresh->user_pass)) { throw new \RuntimeException('Account changed'); }
+            Policy::issueSession($fresh);
         } catch (\Throwable $e) {
             wp_send_json_error(['message'=>__('Passkey verification failed.', 'ay-passkeys')],400);
             return;
