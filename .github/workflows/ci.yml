@@ -30,6 +30,7 @@ jobs:
           php tests/registration.php
           node --check assets/enrollment.js
           node --check assets/login.js
+          node --check assets/recovery.js
 
   wordpress-browser:
     runs-on: ubuntu-24.04

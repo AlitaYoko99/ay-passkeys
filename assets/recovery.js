@@ -1,0 +1,24 @@
+(() => {
+    'use strict';
+    const root=document.getElementById('aypk-recovery');
+    if (!root) return;
+    const password=document.getElementById('aypk-recovery-password');
+    const button=document.getElementById('aypk-generate-codes');
+    const output=document.getElementById('aypk-recovery-codes');
+    const status=document.getElementById('aypk-recovery-status');
+    password.addEventListener('keydown',e=>{if(e.key==='Enter')e.preventDefault();});
+    button.addEventListener('click',async()=>{
+        if(button.disabled || !window.confirm(aypkRecovery.confirm)) return;
+        button.disabled=true; output.textContent=''; output.hidden=true;
+        try {
+            const pending=fetch(aypkRecovery.url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+                body:new URLSearchParams({action:'aypk_recovery_generate',nonce:root.dataset.nonce,password:password.value})});
+            password.value='';
+            const response=await pending;
+            const result=await response.json();
+            if(!response.ok || !result.success || !Array.isArray(result.data.codes)) throw new Error('Failed');
+            output.textContent=result.data.codes.join('\n'); output.hidden=false; status.textContent=aypkRecovery.success;
+        } catch (_) {status.textContent=aypkRecovery.failed;}
+        finally {password.value='';button.disabled=false;}
+    });
+})();

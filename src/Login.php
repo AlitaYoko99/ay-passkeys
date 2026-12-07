@@ -53,13 +53,16 @@ final class Login
             global $wpdb;
             $store = new Storage($wpdb);
             $rp = (string) parse_url($origin, PHP_URL_HOST);
-            $options = Assertion::options($origin, $store->listForUser($result->ID, $rp));
+            $rows = $store->listForUser($result->ID, $rp);
+            $hasRecovery = Recovery::remaining($result->ID)>0;
+            if (!$rows && !$hasRecovery) { return $denied; }
+            $options = $rows ? Assertion::options($origin,$rows) : ['rpId'=>$rp,'allowCredentials'=>[],'userVerification'=>'required','timeout'=>120000];
             $secret = Storage::encode(random_bytes(32));
             $store->purgeExpired();
             $issued = $store->issue($result->ID, self::binding($result, $secret), 'authenticate', $options);
             if (!self::cookie($secret, time()+300)) { return $denied; }
             self::$pending = ['token'=>$issued['token'],'options'=>$issued['options'],'user'=>$result->ID,
-                'url'=>site_url('wp-login.php?action=aypk_verify', 'login_post')];
+                'url'=>site_url('wp-login.php?action=aypk_verify', 'login_post'),'hasRecovery'=>$hasRecovery];
         } catch (\Throwable $e) {
             return $denied;
         }
@@ -74,14 +77,15 @@ final class Login
         if (!is_string($data)) { return $message; }
         return $message . '<div id="aypk-login" class="message" data-flow="' . esc_attr($data) . '">'
             . '<p>' . esc_html__('Password accepted. Confirm your passkey to finish signing in.', 'ay-passkeys') . '</p>'
-            . '<p><button type="button" class="button button-primary" id="aypk-verify">' . esc_html__('Verify passkey', 'ay-passkeys') . '</button></p>'
+            . (!empty(self::$pending['options']['allowCredentials']) ? '<p><button type="button" class="button button-primary" id="aypk-verify">' . esc_html__('Verify passkey', 'ay-passkeys') . '</button></p>' : '')
+            . (self::$pending['hasRecovery'] ? '<p><label for="aypk-recovery-code">' . esc_html__('Or use a recovery code', 'ay-passkeys') . '</label><input id="aypk-recovery-code" type="text" autocomplete="off" maxlength="35" /></p><p><button type="button" class="button" id="aypk-use-recovery">' . esc_html__('Use recovery code', 'ay-passkeys') . '</button></p>' : '')
             . '<p id="aypk-login-status" role="status" aria-live="polite"></p></div>';
     }
 
     public static function enqueue(): void
     {
         if (self::$pending === null) { return; }
-        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.5.0', true);
+        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.6.0', true);
         wp_localize_script('aypk-login','aypkLoginText',[
             'failed'=>__('Verification failed or was cancelled. Start again with your password.', 'ay-passkeys'),
             'working'=>__('Confirm your passkey…', 'ay-passkeys'),
@@ -98,6 +102,8 @@ final class Login
     public static function finish(): void
     {
         nocache_headers();
+        $user = null;
+        $method = 'passkey';
         try {
             $origin = self::origin();
             $id = self::post('user', 20);
@@ -116,6 +122,11 @@ final class Login
             self::cookie('', time()-3600);
             if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
             $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $mode = $_POST['method'] ?? 'passkey';
+            if ($mode === 'recovery') {
+                $method = 'recovery';
+                if (!Recovery::consume($user->ID,self::post('code',80))) { throw new \RuntimeException('Invalid recovery code'); }
+            } elseif ($mode === 'passkey') {
             $json = self::post('credential', 262144);
             $rawId = Assertion::id($json);
             $record = $store->find($user->ID, $rawId, $rp);
@@ -124,11 +135,14 @@ final class Login
             if (!$store->replaceVerified($user->ID, $rawId, $rp, $record, $updated)) {
                 throw new \RuntimeException('Credential changed during verification');
             }
+            } else { throw new \RuntimeException('Invalid login method'); }
             $fresh = get_user_by('id', $user->ID);
             if (!$fresh instanceof \WP_User || !self::target($fresh)
                 || !hash_equals($user->user_pass,$fresh->user_pass)) { throw new \RuntimeException('Account changed'); }
-            Policy::issueSession($fresh);
+            Policy::issueSession($fresh,$method);
+            Recovery::log($fresh->ID,$method==='recovery'?'recovery_login':'passkey_login');
         } catch (\Throwable $e) {
+            if ($user instanceof \WP_User) { Recovery::log($user->ID,$method==='recovery'?'recovery_rejected':'login_rejected'); }
             wp_send_json_error(['message'=>__('Passkey verification failed.', 'ay-passkeys')],400);
             return;
         }

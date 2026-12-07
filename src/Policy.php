@@ -84,13 +84,23 @@ final class Policy
             && hash_equals(self::mark($user), $session['aypk_verified']);
     }
 
-    public static function issueSession(\WP_User $user): void
+    public static function method(\WP_User $user,string $token): ?string
+    {
+        if (!self::verified($user,$token)) { return null; }
+        $session=\WP_Session_Tokens::get_instance($user->ID)->get($token);
+        $method=$session['aypk_method']??null;
+        return in_array($method,['passkey','recovery'],true)?$method:null;
+    }
+
+    public static function issueSession(\WP_User $user,string $method='passkey'): void
     {
         $manager = \WP_Session_Tokens::get_instance($user->ID);
-        $token = $manager->create(time() + 2 * DAY_IN_SECONDS);
+        if (!in_array($method,['passkey','recovery'],true)) { throw new \InvalidArgumentException('Invalid session method'); }
+        $token = $manager->create(time() + ($method==='recovery'?15*MINUTE_IN_SECONDS:2*DAY_IN_SECONDS));
         $session = $manager->get($token);
         if (!is_array($session)) { throw new \RuntimeException('Session creation failed'); }
         $session['aypk_verified'] = self::mark($user);
+        $session['aypk_method'] = $method;
         $manager->update($token, $session);
         if (!self::verified($user, $token)) {
             $manager->destroy($token);

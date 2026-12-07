@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.5.1
+ * Version: 0.6.0
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -21,6 +21,13 @@ require_once __DIR__ . '/src/Profile.php';
 require_once __DIR__ . '/src/Assertion.php';
 require_once __DIR__ . '/src/Login.php';
 require_once __DIR__ . '/src/Policy.php';
+require_once __DIR__ . '/src/Recovery.php';
+add_action('show_user_profile', [Recovery::class, 'render'], 20);
+add_action('admin_enqueue_scripts', [Recovery::class, 'enqueue']);
+add_action('wp_ajax_aypk_recovery_generate', [Recovery::class, 'generateAjax']);
+if (defined('WP_CLI') && WP_CLI) {
+    \WP_CLI::add_command('ay-passkeys recovery', [Recovery::class, 'cli']);
+}
 
 add_filter('send_auth_cookies', [Policy::class, 'cookies'], PHP_INT_MAX, 6);
 add_filter('determine_current_user', [Policy::class, 'current'], PHP_INT_MAX);
@@ -84,5 +91,6 @@ function render_settings(): void
     }
     echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p>';
     Policy::render();
+    Recovery::renderAudit();
     echo '</div>';
 }

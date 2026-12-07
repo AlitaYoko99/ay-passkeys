@@ -1,0 +1,216 @@
+<?php
+declare(strict_types=1);
+namespace AY\Passkeys;
+
+/** Development recovery: high-entropy one-use codes, never stored in plaintext. */
+final class Recovery
+{
+    private const SCHEMA = 'aypk_dev_recovery_schema';
+    private const EVENTS = ['codes_generated','cli_codes_generated','passkey_login','login_rejected','recovery_login','recovery_rejected','replacement_enrolled'];
+    private static function table(): string { global $wpdb; return $wpdb->prefix . 'aypk_recovery'; }
+    private static function auditTable(): string { global $wpdb; return $wpdb->prefix . 'aypk_audit'; }
+
+    public static function ready(): bool { return (int)get_option(self::SCHEMA,0) === 1; }
+
+    public static function install(): void
+    {
+        if (self::ready()) { return; }
+        global $wpdb;
+        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+        $charset = $wpdb->get_charset_collate();
+        $codes = self::table();
+        $audit = self::auditTable();
+        dbDelta("CREATE TABLE $codes (
+            user_id bigint(20) unsigned NOT NULL,
+            hashes_json text NOT NULL,
+            PRIMARY KEY  (user_id)
+        ) ENGINE=InnoDB $charset;");
+        dbDelta("CREATE TABLE $audit (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            user_id bigint(20) unsigned NOT NULL,
+            event varchar(32) NOT NULL,
+            occurred_at bigint(20) unsigned NOT NULL,
+            PRIMARY KEY  (id),
+            KEY occurred_at (occurred_at)
+        ) ENGINE=InnoDB $charset;");
+        foreach ([$codes=>'user_id',$audit=>'id'] as $table=>$column) {
+            $keys=$wpdb->get_results($wpdb->prepare('SHOW INDEX FROM %i WHERE Key_name = %s',$table,'PRIMARY'),ARRAY_A);
+            $engine=$wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s',$table));
+            if (!is_array($keys) || count($keys)!==1 || ($keys[0]['Column_name']??'')!==$column
+                || strcasecmp((string)$engine,'InnoDB')!==0) {
+                throw new \RuntimeException('Recovery schema installation failed');
+            }
+        }
+        if (!update_option(self::SCHEMA,1,false) && !self::ready()) { throw new \RuntimeException('Recovery schema state failed'); }
+    }
+
+    private static function digest(int $user, string $code): string
+    {
+        $origin = Environment::origin(site_url());
+        if ($user<1 || $origin===null) { throw new \RuntimeException('Invalid recovery context'); }
+        return hash_hmac('sha256', $user . ':' . $origin . ':' . $code, wp_salt('auth'));
+    }
+
+    private static function read(int $user): ?string
+    {
+        if (!self::ready()) { return null; }
+        global $wpdb;
+        $value=$wpdb->get_var($wpdb->prepare('SELECT hashes_json FROM %i WHERE user_id=%d',self::table(),$user));
+        if ($wpdb->last_error !== '') { throw new \RuntimeException('Recovery lookup failed'); }
+        return is_string($value) ? $value : null;
+    }
+
+    private static function hashes(?string $json): array
+    {
+        if ($json===null) { return []; }
+        $hashes=json_decode($json,true,8,JSON_THROW_ON_ERROR);
+        if (!is_array($hashes) || !array_is_list($hashes) || count($hashes)>10) { throw new \RuntimeException('Invalid recovery record'); }
+        foreach ($hashes as $hash) {
+            if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D',$hash)) { throw new \RuntimeException('Invalid recovery digest'); }
+        }
+        return $hashes;
+    }
+
+    public static function remaining(int $user): int { return count(self::hashes(self::read($user))); }
+
+    /** Authorized callers only. Atomically replace the entire code set; return plaintext once. */
+    public static function generate(int $user): array
+    {
+        self::install();
+        global $wpdb;
+        $codes=[]; $hashes=[];
+        for ($i=0;$i<10;++$i) {
+            $raw=bin2hex(random_bytes(16));
+            $codes[]=implode('-',str_split($raw,8));
+            $hashes[]=self::digest($user,$raw);
+        }
+        $result=$wpdb->replace(self::table(),['user_id'=>$user,'hashes_json'=>json_encode($hashes,JSON_THROW_ON_ERROR)],['%d','%s']);
+        if (!in_array($result,[1,2],true)) { throw new \RuntimeException('Recovery write failed'); }
+        return $codes;
+    }
+
+    /** A single compare-and-swap wins. Never retry a failed CAS with stale input. */
+    public static function consume(int $user,string $code): bool
+    {
+        if (!preg_match('/^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{8}){3}$/D',$code)
+            && !preg_match('/^[a-fA-F0-9]{32}$/D',$code)) { return false; }
+        $old=self::read($user);
+        $hashes=self::hashes($old);
+        $digest=self::digest($user,strtolower(str_replace('-','',$code)));
+        $next=[]; $found=false;
+        foreach ($hashes as $hash) {
+            if (hash_equals($hash,$digest)) { $found=true; } else { $next[]=$hash; }
+        }
+        if (!$found) { return false; }
+        global $wpdb;
+        return $wpdb->query($wpdb->prepare(
+            'UPDATE %i SET hashes_json=%s WHERE user_id=%d AND BINARY hashes_json=BINARY %s',
+            self::table(),json_encode($next,JSON_THROW_ON_ERROR),$user,$old
+        ))===1;
+    }
+
+    /** Best-effort local audit; no IP, password, cookie, credential, code or arbitrary text. */
+    public static function log(int $user,string $event): void
+    {
+        if (!self::ready() || $user<1 || !in_array($event,self::EVENTS,true)) { return; }
+        global $wpdb;
+        $wpdb->insert(self::auditTable(),['user_id'=>$user,'event'=>$event,'occurred_at'=>time()],['%d','%s','%d']);
+        $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE occurred_at<%d LIMIT 1000',self::auditTable(),time()-30*DAY_IN_SECONDS));
+    }
+
+    public static function render(\WP_User $user): void
+    {
+        if (!Profile::enabled() || $user->ID!==get_current_user_id() || !Policy::target($user)
+            || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
+        echo '<h2>'.esc_html__('Recovery codes (development preview)','ay-passkeys').'</h2>';
+        try { $count=self::remaining($user->ID); } catch (\Throwable $e) { return; }
+        echo '<p>'.esc_html(sprintf(__('Unused codes: %d','ay-passkeys'),$count)).'</p>';
+        echo '<p>'.esc_html__('Generate ten new one-time codes. Previous codes become invalid. Save the new codes offline; they are shown only once.','ay-passkeys').'</p>';
+        echo '<div id="aypk-recovery" data-nonce="'.esc_attr(wp_create_nonce('aypk_recovery')).'">';
+        echo '<p><label for="aypk-recovery-password">'.esc_html__('Confirm current password','ay-passkeys').'</label> ';
+        echo '<input id="aypk-recovery-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
+        echo '<button type="button" class="button" id="aypk-generate-codes">'.esc_html__('Generate recovery codes','ay-passkeys').'</button>';
+        echo '<p id="aypk-recovery-status" role="status" aria-live="polite"></p><pre id="aypk-recovery-codes" hidden></pre></div>';
+    }
+
+    public static function enqueue(string $hook): void
+    {
+        if ($hook!=='profile.php' || !Profile::enabled()) { return; }
+        $user=wp_get_current_user();
+        if (!Policy::target($user) || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
+        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.0',true);
+        wp_localize_script('aypk-recovery','aypkRecovery',[
+            'url'=>admin_url('admin-ajax.php'),
+            'confirm'=>__('Replace all existing recovery codes?','ay-passkeys'),
+            'success'=>__('Save these codes now. They will not be shown again.','ay-passkeys'),
+            'failed'=>__('Unable to generate recovery codes.','ay-passkeys'),
+        ]);
+    }
+
+    public static function generateAjax(): void
+    {
+        nocache_headers();
+        try {
+            $user=wp_get_current_user();
+            $password=$_POST['password']??null;
+            $origin=Environment::origin(site_url());
+            if (!Profile::enabled() || !Policy::target($user) || !is_ssl() || $origin===null
+                || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
+                || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || !check_ajax_referer('aypk_recovery','nonce',false)
+                || Policy::method($user,wp_get_session_token())!=='passkey'
+                || !is_string($password) || strlen($password)>16384) { throw new \RuntimeException('Unauthorized'); }
+            // Same development throttle used for password reauthentication. Atomic production limits are open.
+            $limit='aypk_dev_attempt_'.$user->ID;
+            $attempts=(int)get_transient($limit);
+            if ($attempts>=5) { throw new \RuntimeException('Throttled'); }
+            set_transient($limit,$attempts+1,300);
+            $password=wp_unslash($password);
+            if (strlen($password)>4096 || !wp_check_password($password,$user->user_pass,$user->ID)) {
+                throw new \RuntimeException('Password confirmation failed');
+            }
+            unset($password);
+            $codes=self::generate($user->ID);
+            self::log($user->ID,'codes_generated');
+        } catch (\Throwable $e) {
+            wp_send_json_error(['message'=>__('Unable to generate recovery codes.','ay-passkeys')],400);
+            return;
+        }
+        wp_send_json_success(['codes'=>$codes]);
+    }
+
+    public static function renderAudit(): void
+    {
+        if (!Policy::enabled() || !current_user_can('manage_options') || !self::ready()) { return; }
+        global $wpdb;
+        $rows=$wpdb->get_results($wpdb->prepare('SELECT user_id,event,occurred_at FROM %i WHERE occurred_at >= %d ORDER BY id DESC LIMIT 100',self::auditTable(),time()-30*DAY_IN_SECONDS),ARRAY_A);
+        echo '<h2>'.esc_html__('Security events (development preview)','ay-passkeys').'</h2>';
+        echo '<p>'.esc_html__('Latest 100 recorded events within 30 days. Best-effort log; not a tamper-proof audit trail.','ay-passkeys').'</p>';
+        echo '<table class="widefat striped"><thead><tr><th>'.esc_html__('Date','ay-passkeys').'</th><th>'.esc_html__('User ID','ay-passkeys').'</th><th>'.esc_html__('Event','ay-passkeys').'</th></tr></thead><tbody>';
+        foreach (is_array($rows)?$rows:[] as $row) {
+            echo '<tr><td>'.esc_html(wp_date(get_option('date_format').' '.get_option('time_format'),(int)$row['occurred_at'])).'</td><td>'.esc_html((string)$row['user_id']).'</td><td>'.esc_html($row['event']).'</td></tr>';
+        }
+        echo '</tbody></table>';
+    }
+
+    /** Local server administrator only; no web bypass and password is still required at login. */
+    public static function cli(array $args,array $assoc): void
+    {
+        if (!defined('WP_CLI') || !WP_CLI || !Profile::enabled() || count($args)!==1
+            || !ctype_digit($args[0]) || (int)$args[0]<1) { \WP_CLI::error('Use on an isolated enabled development site: wp ay-passkeys recovery <user-id>'); }
+        $user=get_user_by('id',(int)$args[0]);
+        if (!$user instanceof \WP_User || !Policy::target($user)) { \WP_CLI::error('User must exist and be protected.'); }
+        \WP_CLI::confirm('Replace all recovery codes for this account?',$assoc);
+        try {
+            global $wpdb;
+            $store=new Storage($wpdb);
+            if ((int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
+                if (!$store->install()) { throw new \RuntimeException('Storage unavailable'); }
+                update_option('aypk_dev_schema',Storage::VERSION,false);
+            }
+            $codes=self::generate($user->ID);
+            self::log($user->ID,'cli_codes_generated');
+        } catch (\Throwable $e) { \WP_CLI::error('Recovery generation failed.'); return; }
+        foreach ($codes as $code) { \WP_CLI::line($code); }
+        \WP_CLI::success('Save securely. Password is still required. Old codes were replaced.');
+    }
+}

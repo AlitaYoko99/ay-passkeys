@@ -29,11 +29,12 @@ final class Profile
             echo '<p>' . esc_html__('Enrollment is disabled. An isolated HTTPS development installation with Composer dependencies and explicit opt-in is required.', 'ay-passkeys') . '</p>';
             return;
         }
-        if (Login::target($user)) {
+        $replacement = Login::target($user) && Policy::method($user,wp_get_session_token())==='recovery';
+        if (Login::target($user) && !$replacement) {
             echo '<p>' . esc_html__('Test login is enabled. Disable it in the development configuration before managing test passkeys.', 'ay-passkeys') . '</p>';
             return;
         }
-        echo '<p>' . esc_html__('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys') . '</p>';
+        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : __('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys')) . '</p>';
         echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '">';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
@@ -41,6 +42,10 @@ final class Profile
         echo '<input id="aypk-label" type="text" maxlength="80" /></p>';
         echo '<button type="button" id="aypk-register" class="button button-secondary">' . esc_html__('Register test passkey', 'ay-passkeys') . '</button> ';
         echo '<span role="status" id="aypk-result" aria-live="polite"></span>';
+        if ($replacement) {
+            // Keep the enrollment JS structure; hide credential management and deny it server-side.
+            echo '<div hidden>';
+        }
         echo '<h3>' . esc_html__('Your test passkeys', 'ay-passkeys') . '</h3>';
         echo '<p>' . esc_html__('To rename or remove a test passkey, confirm your current password above. Removing a credential here does not delete it from your device.', 'ay-passkeys') . '</p>';
         echo '<table class="widefat striped"><thead><tr><th>' . esc_html__('Name', 'ay-passkeys') . '</th><th>' . esc_html__('Created', 'ay-passkeys') . '</th><th>' . esc_html__('Actions', 'ay-passkeys') . '</th></tr></thead><tbody id="aypk-list">';
@@ -59,7 +64,7 @@ final class Profile
         echo '</tbody></table><p id="aypk-empty" hidden>' . esc_html__('No test passkeys registered.', 'ay-passkeys') . '</p>';
         echo '<template id="aypk-row-template">';
         self::renderRow('', '', '');
-        echo '</template></div>';
+        echo '</template>' . ($replacement ? '</div>' : '') . '</div>';
     }
 
     private static function date(int $timestamp): string
@@ -81,7 +86,7 @@ final class Profile
         if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('read')) {
             return;
         }
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.5.0', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.6.0', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
@@ -115,7 +120,7 @@ final class Profile
             throw new \RuntimeException('Invalid origin');
         }
         $user = wp_get_current_user();
-        if (Login::target($user)) { throw new \RuntimeException('Management disabled during test login'); }
+        if (Login::target($user) && Policy::method($user,wp_get_session_token())!=='recovery') { throw new \RuntimeException('Management disabled during test login'); }
         $session = wp_get_session_token();
         if (!$user->exists() || strlen($session) < 32) {
             throw new \RuntimeException('No session');
@@ -200,6 +205,7 @@ final class Profile
                 $label = 'Passkey';
             }
             $store->insertVerified($user->ID, $result['id'], $options['rp']['id'], $result['record'], $label);
+            if (Login::target($user)) { Recovery::log($user->ID,'replacement_enrolled'); }
         } catch (\Throwable $e) {
             wp_send_json_error(['message' => __('Registration could not be completed.', 'ay-passkeys')], 400);
             return;
@@ -211,6 +217,7 @@ final class Profile
     {
         try {
             [$origin, $user, $binding, $store] = self::context();
+            if (Login::target($user)) { throw new \RuntimeException('Protected management disabled'); }
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing schema');
             }
