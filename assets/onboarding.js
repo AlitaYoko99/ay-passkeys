@@ -5,6 +5,15 @@
     const get=id=>document.getElementById('aypk-personal-'+id);
     const password=get('password'),prepare=get('prepare'),confirm=get('confirm'),saved=get('saved'),activate=get('activate'),status=get('status');
     let token='';
+    const actions=get('actions'), prerequisite=get('prerequisite');
+    const update=()=>{
+        const ready=!!document.querySelector('#aypk-list tr[data-aypk-id]');
+        prerequisite.hidden=ready;actions.hidden=!ready;
+        if(!ready){token='';confirm.hidden=true;get('codes').textContent='';saved.checked=false;activate.disabled=true;}
+    };
+    document.addEventListener('aypk:credentials-changed',update);
+    update();
+    window.aypkBackupTools.bind(get('codes'),get('copy'),get('download'),status);
     const post=async(action,data)=>{
         const res=await fetch(aypkOnboarding.url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',body:new URLSearchParams({action,nonce:root.dataset.nonce,...data})});
         const result=await res.json();

@@ -78,21 +78,24 @@ final class Onboarding
     public static function render(\WP_User $user): void
     {
         if (!Profile::enabled() || $user->ID!==get_current_user_id() || !current_user_can('manage_options') || Policy::target($user)) { return; }
-        echo '<div id="aypk-personal" data-nonce="'.esc_attr(wp_create_nonce('aypk_personal')).'">';
-        echo '<h3>'.esc_html__('Protect my account','ay-passkeys').'</h3>';
-        echo '<p>'.esc_html__('Register your passkey above, then create your recovery codes and activate protection. No additional administrator is required.','ay-passkeys').'</p>';
+        echo '<div class="aypk-card" id="aypk-personal" data-nonce="'.esc_attr(wp_create_nonce('aypk_personal')).'">';
+        echo '<h3>'.esc_html__('Activate passkey protection','ay-passkeys').'</h3>';
+        echo '<p id="aypk-personal-prerequisite">'.esc_html__('Add your first passkey above to continue.','ay-passkeys').'</p>';
+        echo '<div id="aypk-personal-actions" hidden>';
+        echo '<p>'.esc_html__('Create and save your backup codes before switching on passkey protection.','ay-passkeys').'</p>';
         echo '<p><label for="aypk-personal-password">'.esc_html__('Current password','ay-passkeys').'</label> <input id="aypk-personal-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
-        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Create recovery codes','ay-passkeys').'</button>';
-        echo '<div id="aypk-personal-confirm" hidden><pre id="aypk-personal-codes"></pre>';
-        echo '<p><label><input type="checkbox" id="aypk-personal-saved" /> '.esc_html__('I have saved my recovery codes.','ay-passkeys').'</label></p>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Create backup codes','ay-passkeys').'</button>';
+        echo '<div id="aypk-personal-confirm" hidden><p><strong>'.esc_html__('Save your backup codes now. They will not be shown again.','ay-passkeys').'</strong></p><pre id="aypk-personal-codes" class="aypk-code-list"></pre>';
+        echo '<p><button type="button" class="button" id="aypk-personal-copy">'.esc_html__('Copy backup codes','ay-passkeys').'</button> <button type="button" class="button" id="aypk-personal-download">'.esc_html__('Download backup codes','ay-passkeys').'</button></p>';
+        echo '<p><label><input type="checkbox" id="aypk-personal-saved" /> '.esc_html__('I have saved my backup codes.','ay-passkeys').'</label></p>';
         echo '<button type="button" class="button button-primary" id="aypk-personal-activate" disabled>'.esc_html__('Activate protection','ay-passkeys').'</button></div>';
-        echo '<p id="aypk-personal-status" role="status" aria-live="polite"></p></div>';
+        echo '<p id="aypk-personal-status" role="status" aria-live="polite"></p></div></div>';
     }
 
     public static function enqueue(string $hook): void
     {
         if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('manage_options')||Policy::target(wp_get_current_user())) {return;}
-        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.2',true);
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.7.4',true);
         wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup could not be completed. Check your password and passkey, then try again.','ay-passkeys')]);
     }
 }

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.7.3
+ * Version: 0.7.4
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -61,6 +61,15 @@ add_action('login_enqueue_scripts', [Login::class, 'enqueue']);
 add_action('login_form_aypk_verify', [Login::class, 'finish']);
 
 add_action('show_user_profile', [Profile::class, 'render']);
+add_action('admin_enqueue_scripts', static function(string $hook): void {
+    if ($hook!=='profile.php' || !Profile::enabled()) { return; }
+    wp_register_script('aypk-backup-tools',plugins_url('assets/backup-tools.js',__FILE__),[],'0.7.4',true);
+    wp_localize_script('aypk-backup-tools','aypkBackupText',[
+        'copied'=>__('Backup codes copied. Store them somewhere safe.','ay-passkeys'),
+        'copyFailed'=>__('Copy unavailable. Select and copy the codes or download them.','ay-passkeys'),
+        'downloaded'=>__('Backup code download started. Keep the file somewhere safe.','ay-passkeys'),
+    ]);
+},1);
 add_action('admin_enqueue_scripts', [Profile::class, 'enqueue']);
 add_action('wp_ajax_aypk_enroll_begin', [Profile::class, 'begin']);
 add_action('wp_ajax_aypk_enroll_finish', [Profile::class, 'finish']);

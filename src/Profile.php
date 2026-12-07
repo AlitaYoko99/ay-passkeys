@@ -23,7 +23,7 @@ final class Profile
         if ($user->ID !== get_current_user_id() || !current_user_can('read')) {
             return;
         }
-        echo '<h2>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h2>';
+        echo '<h2 id="aypk-profile-title">' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h2>';
         if (!self::enabled() || self::origin() === null) {
             echo '<p>' . esc_html__('Passkey setup is unavailable. Use HTTPS with a DNS hostname on a supported single-site WordPress installation and check the plugin package.', 'ay-passkeys') . '</p>';
             return;
@@ -34,21 +34,24 @@ final class Profile
             echo '<p>' . esc_html__('Sign in with a passkey to manage your credentials.', 'ay-passkeys') . '</p>';
             return;
         }
+        echo '<div class="aypk-profile-state" role="status"><span class="aypk-state-dot'.($protected?' is-active':'').'"></span><strong>'.esc_html($protected?__('Passkey protection active','ay-passkeys'):__('Passkey protection not active','ay-passkeys')).'</strong></div>';
         echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a passkey. Protection is activated separately below.', 'ay-passkeys'))) . '</p>';
-        echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '" data-stepup="' . ($protected && !$replacement ? '1' : '0') . '">';
+        echo '<div class="aypk-card" id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '" data-stepup="' . ($protected && !$replacement ? '1' : '0') . '">';
+        echo '<h3>'.esc_html($replacement?__('Register replacement passkey','ay-passkeys'):__('Add a passkey','ay-passkeys')).'</h3>';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
         echo '<p><label for="aypk-label">' . esc_html__('Passkey name', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-label" type="text" maxlength="80" /></p>';
-        echo '<button type="button" id="aypk-register" class="button button-secondary">' . esc_html__('Register passkey', 'ay-passkeys') . '</button> ';
-        echo '<span role="status" id="aypk-result" aria-live="polite"></span>';
+        echo '<button type="button" id="aypk-register" class="button button-primary">' . esc_html__('Register passkey', 'ay-passkeys') . '</button> ';
+        echo '<p role="status" id="aypk-result" aria-live="polite"></p>';
         if ($replacement) {
             // Keep the enrollment JS structure; hide credential management and deny it server-side.
             echo '<div hidden>';
         }
-        echo '<h3>' . esc_html__('Your passkeys', 'ay-passkeys') . '</h3>';
-        echo '<p>' . esc_html__('To rename or remove a passkey, confirm your current password above. Removing a credential here does not delete it from your device.', 'ay-passkeys') . '</p>';
-        echo '<table class="widefat striped"><thead><tr><th>' . esc_html__('Name', 'ay-passkeys') . '</th><th>' . esc_html__('Created', 'ay-passkeys') . '</th><th>' . esc_html__('Actions', 'ay-passkeys') . '</th></tr></thead><tbody id="aypk-list">';
+        echo '<h3 class="aypk-list-heading">' . esc_html__('Your passkeys', 'ay-passkeys') . '</h3>';
+        echo '<p>' . esc_html__('Use the password field above to rename or remove a passkey. Removing it here does not delete it from your device.', 'ay-passkeys') . '</p>';
+        if ($protected && !$replacement) { echo '<p id="aypk-last-key" hidden>'.esc_html__('Keep at least one passkey. Add another before removing this one.','ay-passkeys').'</p>'; }
+        echo '<table class="widefat striped aypk-key-table"><thead><tr><th>' . esc_html__('Name', 'ay-passkeys') . '</th><th>' . esc_html__('Created', 'ay-passkeys') . '</th><th>' . esc_html__('Actions', 'ay-passkeys') . '</th></tr></thead><tbody id="aypk-list">';
         try {
             if ((int) get_option('aypk_dev_schema', 0) === Storage::VERSION) {
                 global $wpdb;
@@ -86,10 +89,11 @@ final class Profile
         if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('read')) {
             return;
         }
+        wp_enqueue_style('aypk-profile',plugins_url('assets/profile.css',dirname(__DIR__).'/ay-passkeys.php'),[],'0.7.4');
         $user=wp_get_current_user();
         $method=Policy::method($user,wp_get_session_token());
         $step=Login::target($user) && $method==='passkey';
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.7.2', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.7.4', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),

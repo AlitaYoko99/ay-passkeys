@@ -129,15 +129,16 @@ final class Recovery
     {
         if (!Profile::enabled() || $user->ID!==get_current_user_id() || !Policy::target($user)
             || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        echo '<h2>'.esc_html__('Recovery codes','ay-passkeys').'</h2>';
         try { $count=self::remaining($user->ID); } catch (\Throwable $e) { return; }
-        echo '<p>'.esc_html(sprintf(__('Unused codes: %d','ay-passkeys'),$count)).'</p>';
+        echo '<div class="aypk-card"><h3>'.esc_html__('Backup codes','ay-passkeys').'</h3>';
+        echo '<p id="aypk-recovery-count" role="status" data-count="'.esc_attr((string)$count).'">'.esc_html(sprintf(__('Unused codes: %d','ay-passkeys'),$count)).'</p>';
         echo '<p>'.esc_html__('Generate ten new one-time codes. Previous codes become invalid. Save the new codes offline; they are shown only once.','ay-passkeys').'</p>';
         echo '<div id="aypk-recovery" data-nonce="'.esc_attr(wp_create_nonce('aypk_recovery')).'">';
         echo '<p><label for="aypk-recovery-password">'.esc_html__('Confirm current password','ay-passkeys').'</label> ';
         echo '<input id="aypk-recovery-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
         echo '<button type="button" class="button" id="aypk-generate-codes">'.esc_html__('Generate recovery codes','ay-passkeys').'</button>';
-        echo '<p id="aypk-recovery-status" role="status" aria-live="polite"></p><pre id="aypk-recovery-codes" hidden></pre></div>';
+        echo '<p id="aypk-recovery-status" role="status" aria-live="polite"></p><div id="aypk-recovery-output" hidden><pre id="aypk-recovery-codes" class="aypk-code-list" hidden></pre>';
+        echo '<p><button type="button" class="button" id="aypk-recovery-copy">'.esc_html__('Copy backup codes','ay-passkeys').'</button> <button type="button" class="button" id="aypk-recovery-download">'.esc_html__('Download backup codes','ay-passkeys').'</button></p></div></div></div>';
     }
 
     public static function enqueue(string $hook): void
@@ -145,11 +146,12 @@ final class Recovery
         if ($hook!=='profile.php' || !Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (!Policy::target($user) || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.2',true);
+        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-backup-tools'],'0.7.4',true);
         wp_localize_script('aypk-recovery','aypkRecovery',[
             'url'=>admin_url('admin-ajax.php'),
             'confirm'=>__('Replace all existing recovery codes?','ay-passkeys'),
             'success'=>__('Save these codes now. They will not be shown again.','ay-passkeys'),
+            'count'=>__('Unused codes: %d','ay-passkeys'),
             'failed'=>__('Unable to generate recovery codes.','ay-passkeys'),
         ]);
     }

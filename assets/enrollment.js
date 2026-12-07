@@ -10,7 +10,16 @@
     const list = document.getElementById('aypk-list');
     const empty = document.getElementById('aypk-empty');
     const template = document.getElementById('aypk-row-template');
-    const updateEmpty = () => { empty.hidden = !!list.querySelector('tr'); };
+    const updateEmpty = () => {
+        const count=list.querySelectorAll('tr[data-aypk-id]').length;
+        empty.hidden=!!list.querySelector('tr');
+        const last=document.getElementById('aypk-last-key');
+        if(last)last.hidden=count!==1;
+        list.querySelectorAll('.aypk-remove').forEach(control=>{
+            control.disabled=root.dataset.stepup==='1'&&count<=1;
+        });
+        document.dispatchEvent(new CustomEvent('aypk:credentials-changed',{detail:{count}}));
+    };
     const appendRow = data => {
         const row = template.content.firstElementChild.cloneNode(true);
         row.dataset.aypkId = data.hash;
@@ -24,6 +33,7 @@
     const lock = value => {
         busy = value;
         root.querySelectorAll('button').forEach(control => { control.disabled = value || (control === button && !supported); });
+        if(!value)updateEmpty();
     };
     const decode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4)), c => c.charCodeAt(0));
     const encode = buffer => btoa(Array.from(new Uint8Array(buffer), b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
