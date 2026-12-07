@@ -29,3 +29,38 @@ jobs:
         run: |
           php tests/registration.php
           node --check assets/enrollment.js
+
+  wordpress-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        wordpress: ['6.6.9', '6.9.10']
+    env:
+      WP_VERSION: ${{ matrix.wordpress }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install locked PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
+      - name: Generate isolated fixture password
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Install WordPress and start HTTPS fixture
+        run: bash tests/e2e/setup.sh
+      - name: Install pinned browser test driver
+        run: npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+      - name: Browser enrollment with virtual FIDO2 authenticator
+        run: node tests/e2e/browser.mjs
+      - name: Inspect persisted MySQL state
+        run: php tests/e2e/database.php "$AYPK_FIXTURE/wordpress"
+      - name: Print fixture errors on failure
+        if: failure()
+        run: |
+          if test -n "${AYPK_FIXTURE:-}"; then
+            tail -n 60 "$AYPK_FIXTURE/php.log" "$AYPK_FIXTURE/proxy.log" "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true
+          fi
