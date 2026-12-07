@@ -202,20 +202,24 @@ try {
     await page.unroute('**/wp-login.php?action=aypk_verify');
     pass('tampered cryptographic signature rejected');
     flow = await startLogin();
+    const usedPending = (await context.cookies()).find(c=>c.name==='__Host-aypk_pending');
+    assert.ok(usedPending);
     const loginResponse = page.waitForResponse(r=>r.url()===flow.url && r.request().method()==='POST');
     await page.locator('#aypk-verify').click();
     const verified = await loginResponse;
     assert.equal(verified.status(),200);
-    assert.equal((await verified.json()).success,true);
+    // The real frontend navigates only after parsing success=true; don't read a CDP response body after navigation.
+    const verifiedPayload = Object.fromEntries(new URLSearchParams(verified.request().postData()));
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     assert.ok((await context.cookies()).some(c=>c.name.startsWith('wordpress_logged_in_')));
     pass('valid browser assertion issues WordPress session and opens admin');
-    const verifiedPayload = Object.fromEntries(new URLSearchParams(verified.request().postData()));
+    await page.goto('about:blank');
     await context.clearCookies();
+    await context.addCookies([usedPending]);
     const replayLogin = await context.request.post(flow.url,{form:verifiedPayload,headers:{origin}});
     assert.equal(replayLogin.status(),400);
     await noSession();
-    pass('replayed login assertion rejected after cookie removal');
+    pass('replayed login assertion rejected even with original pending cookie');
     await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:secondAuthenticator.authenticatorId});
     await context.close();
     console.log(count + ' browser integration checks passed.');
