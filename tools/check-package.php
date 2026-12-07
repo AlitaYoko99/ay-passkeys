@@ -9,6 +9,7 @@ $scoped=new ReflectionClass(AYPKVendor\Webauthn\CredentialRecord::class);
 if (!str_starts_with((string)$scoped->getFileName(),$root.'/vendor/')
     || $scoped->getName()===$unscoped->getName()
     || (new ReflectionClass(Webauthn\CredentialRecord::class))->getFileName()!==$unscoped->getFileName()
+    || !function_exists('AYPKVendor\\trigger_deprecation')
     || !class_exists(AYPKVendor\Symfony\Component\Serializer\Serializer::class)) {
     throw new RuntimeException('Scoped dependency isolation failed');
 }

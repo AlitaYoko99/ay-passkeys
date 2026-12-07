@@ -26,6 +26,7 @@ composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authorit
 pkg="$work/package/ay-passkeys"
 cp -R ay-passkeys.php src assets readme.txt README.md LICENSE composer.json composer.lock "$pkg/"
 cp -R "$work/scoped/vendor" "$pkg/vendor"
+php tools/patch-scoped.php "$pkg/vendor"
 # Only two adapter source files import third-party symbols; keep all WP symbols untouched.
 python3 - "$pkg" <<'PY'
 from pathlib import Path
@@ -55,6 +56,18 @@ for f in src.rglob('*'):
 PY
 test -f "$pkg/vendor/scoper-autoload.php"
 php tools/check-package.php "$pkg" "$repo/vendor/autoload.php"
+# Verify actual credential validation, both standalone and after another Composer tree is loaded.
+mkdir "$pkg/tests"
+python3 - "$pkg" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+s=Path('tests/registration.php').read_text().replace('/vendor/autoload.php','/vendor/scoper-autoload.php').replace('use Webauthn\\','use AYPKVendor\\Webauthn\\')
+(p/'tests/registration.php').write_text(s)
+PY
+php "$pkg/tests/registration.php"
+php -d "auto_prepend_file=$repo/vendor/autoload.php" "$pkg/tests/registration.php"
+rm -r "$pkg/tests"
 # ZIP includes the single WordPress plugin directory; no CI/test tooling or PHAR.
 archive="$repo/dist/ay-passkeys-$version-development.zip"
 rm -f "$archive"
