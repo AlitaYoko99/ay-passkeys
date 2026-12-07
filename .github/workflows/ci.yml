@@ -32,6 +32,7 @@ jobs:
           node --check assets/login.js
           node --check assets/recovery.js
           node --check assets/stepup.js
+          node --check assets/onboarding.js
 
   package:
     runs-on: ubuntu-24.04
@@ -68,7 +69,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.7.0-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.7.1-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"

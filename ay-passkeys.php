@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.7.0
+ * Version: 0.7.1
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -25,6 +25,11 @@ require_once __DIR__ . '/src/Recovery.php';
 require_once __DIR__ . '/src/Throttle.php';
 require_once __DIR__ . '/src/StepUp.php';
 require_once __DIR__ . '/src/Cleanup.php';
+require_once __DIR__ . '/src/Onboarding.php';
+add_action('show_user_profile', [Onboarding::class, 'render'], 15);
+add_action('admin_enqueue_scripts', [Onboarding::class, 'enqueue']);
+add_action('wp_ajax_aypk_personal_prepare', [Onboarding::class, 'prepare']);
+add_action('wp_ajax_aypk_personal_activate', [Onboarding::class, 'activate']);
 add_filter('wp_authenticate_user', [Throttle::class, 'beforePassword'], 5, 2);
 add_action('init', [Cleanup::class, 'schedule']);
 add_action(Cleanup::HOOK, [Cleanup::class, 'run']);
@@ -88,6 +93,10 @@ function render_settings(): void
     echo '<div class="notice notice-warning inline"><p>' .
         esc_html__('Development preview. Experimental login is limited to explicitly configured development users and roles. No production enforcement.', 'ay-passkeys') .
         '</p></div>';
+    echo '<h2>'.esc_html__('My account','ay-passkeys').'</h2>';
+    echo '<p>'.esc_html(Policy::target(wp_get_current_user())?__('Passkey protection is active.','ay-passkeys'):__('Passkey protection is not active. Register your passkey and activate protection for your own account.','ay-passkeys')).'</p>';
+    echo '<p><a class="button button-primary" href="'.esc_url(admin_url('profile.php')).'">'.esc_html__('Manage my passkeys','ay-passkeys').'</a></p>';
+    echo '<details><summary>'.esc_html__('Technical diagnostics','ay-passkeys').'</summary>';
     echo '<h2>' . esc_html__('Environment checks', 'ay-passkeys') . '</h2>';
     echo '<table class="widefat striped"><tbody>';
     foreach ($checks as $label => $passed) {
@@ -101,7 +110,9 @@ function render_settings(): void
             esc_html((string) parse_url($origin, PHP_URL_HOST)) . '</code></p>';
     }
     echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p>';
+    echo '</details><details><summary>'.esc_html__('Advanced role policy','ay-passkeys').'</summary>';
     Policy::render();
+    echo '</details>';
     Recovery::renderAudit();
     echo '</div>';
 }

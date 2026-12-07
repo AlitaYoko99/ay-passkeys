@@ -21,9 +21,14 @@ final class Policy
     {
         if (!self::enabled()) { return false; }
         $roles = self::config()['roles'] ?? [];
-        return (is_array($roles) && array_intersect($roles, $user->roles) !== [])
+        return self::personal($user) || (is_array($roles) && array_intersect($roles, $user->roles) !== [])
             || (defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
                 && AY_PASSKEYS_DEV_LOGIN_USER !== '' && $user->user_login === AY_PASSKEYS_DEV_LOGIN_USER);
+    }
+
+    public static function personal(\WP_User $user): bool
+    {
+        return get_user_meta($user->ID,'aypk_personal_protection',true)==='1';
     }
 
     private static function mark(\WP_User $user): string
@@ -34,6 +39,7 @@ final class Policy
             $user->ID, $user->user_pass, self::config()['generation'] ?? '',
             $roles, get_user_meta($user->ID, 'aypk_dev_role_epoch', true),
             Environment::origin(site_url()), defined('AY_PASSKEYS_DEV_LOGIN_USER') ? AY_PASSKEYS_DEV_LOGIN_USER : '',
+            ...(self::personal($user)?['personal']:[]),
         ]), wp_salt('auth'));
     }
 

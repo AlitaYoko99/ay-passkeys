@@ -2,7 +2,7 @@
 Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Requires PHP: 8.2
-Stable tag: 0.7.0
+Stable tag: 0.7.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +15,9 @@ AY Passkeys provides enrollment, two-step login, role policy, recovery and prote
 Upload the development ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. Before enrollment, set WP_ENVIRONMENT_TYPE to development or local and define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Use Settings > AY Passkeys and your own user profile. No Composer installation is required for the packaged ZIP.
 
 == Changelog ==
+= 0.7.1 =
+* Personal protection onboarding without role selection or second administrator.
+
 = 0.7.0 =
 * Build an installable development ZIP with isolated Composer dependencies and test the actual package.
 

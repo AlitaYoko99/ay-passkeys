@@ -6,7 +6,7 @@ namespace AY\Passkeys;
 final class Recovery
 {
     private const SCHEMA = 'aypk_dev_recovery_schema';
-    private const EVENTS = ['codes_generated','cli_codes_generated','passkey_login','login_rejected','recovery_login','recovery_rejected','replacement_enrolled','credential_added','credential_renamed','credential_removed'];
+    private const EVENTS = ['codes_generated','cli_codes_generated','passkey_login','login_rejected','recovery_login','recovery_rejected','replacement_enrolled','credential_added','credential_renamed','credential_removed','personal_enabled'];
     private static function table(): string { global $wpdb; return $wpdb->prefix . 'aypk_recovery'; }
     private static function auditTable(): string { global $wpdb; return $wpdb->prefix . 'aypk_audit'; }
 
@@ -69,6 +69,13 @@ final class Recovery
             if (!is_string($hash) || !preg_match('/^[a-f0-9]{64}$/D',$hash)) { throw new \RuntimeException('Invalid recovery digest'); }
         }
         return $hashes;
+    }
+
+    public static function fingerprint(int $user): string
+    {
+        $value=self::read($user);
+        if ($value===null) { throw new \RuntimeException('No recovery batch'); }
+        return hash('sha256',$value);
     }
 
     public static function remaining(int $user): int { return count(self::hashes(self::read($user))); }

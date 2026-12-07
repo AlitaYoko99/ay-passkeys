@@ -59,7 +59,7 @@ try {
     const response = await finish;
     assert.equal(response.status(), 200, 'finish HTTP status');
     assert.equal((await response.json()).success, true);
-    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Test passkey registered'));
+    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Passkey registered'));
     const {credentials} = await cdp.send('WebAuthn.getCredentials', {authenticatorId});
     assert.equal(credentials.length, 1);
     assert.equal(credentials[0].rpId, 'aypk.test');
@@ -142,7 +142,7 @@ try {
     await page.locator('#aypk-label').fill('Virtual test passkey');
     await page.locator('#aypk-register').click();
     assert.equal((await secondFinish).status(), 200);
-    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Test passkey registered'));
+    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Passkey registered'));
     pass('new registration after removal succeeds');
     // Enable the single-account dev gate only after enrollment/management tests.
     const {writeFileSync} = await import('node:fs');
@@ -247,16 +247,18 @@ try {
     await settings.locator('#user_pass').fill(password);
     await Promise.all([settings.waitForURL(url=>url.pathname.startsWith('/wp-admin/')),settings.locator('#wp-submit').click()]);
     await settings.goto(origin+'/wp-admin/options-general.php?page=ay-passkeys');
+    await settings.getByText('Advanced role policy',{exact:true}).click();
     const form = settings.locator('form').filter({has:settings.locator('input[name="action"][value="aypk_policy"]')});
     await form.locator('input[value="administrator"]').check();
     await form.locator('input[name="confirm_password"]').fill(password);
     await Promise.all([settings.waitForURL(url=>url.searchParams.get('aypk_policy')==='rejected'),form.locator('input[type="submit"]').click()]);
     pass('role activation rejected if any member lacks a passkey');
+    await settings.getByText('Advanced role policy',{exact:true}).click();
     const previousPolicyNonce=await form.locator('input[name="_wpnonce"]').inputValue();
     await form.locator('input[value="aypk_custom_editor"]').check();
     await form.locator('input[name="confirm_password"]').fill(password);
     await Promise.all([settings.waitForURL(url=>url.searchParams.get('aypk_policy')==='saved'),form.locator('input[type="submit"]').click()]);
-    assert.match(await settings.locator('body').innerText(),/Policy saved/);
+    assert.match(await settings.locator('body').textContent(),/Policy saved/);
     assert.equal(await form.count(),0);
     pass('custom role activation saved through central settings');
     const stale = await context.request.get(origin+'/wp-admin/',{maxRedirects:0});
@@ -417,6 +419,7 @@ try {
     pass('security log records recovery event without plaintext code');
     // Exercise protected administrator policy form, including altered payload after fresh assertion.
     execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    await page.getByText('Advanced role policy',{exact:true}).click();
     const protectedForm=page.locator('#aypk-policy-stepup');
     await protectedForm.waitFor();
     const actionUrl=await protectedForm.getAttribute('action');

@@ -1,0 +1,98 @@
+<?php
+declare(strict_types=1);
+namespace AY\Passkeys;
+
+/** First-run personal protection. No other administrator or role selection required. */
+final class Onboarding
+{
+    private static function context(): array
+    {
+        $user=wp_get_current_user();
+        $session=wp_get_session_token();
+        $origin=Environment::origin(site_url());
+        if (!Profile::enabled() || !current_user_can('manage_options') || Policy::target($user)
+            || !$user->exists() || strlen($session)<32 || (int)wp_validate_auth_cookie('','logged_in')!==$user->ID
+            || !is_ssl() || $origin===null || $origin!==Environment::origin(admin_url())
+            || ($_SERVER['REQUEST_METHOD']??'')!=='POST' || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
+            || !check_ajax_referer('aypk_personal','nonce',false)
+            || (int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
+            throw new \RuntimeException('Setup unavailable');
+        }
+        global $wpdb;
+        return [$user,$session,$origin,new Storage($wpdb)];
+    }
+
+    private static function field(string $key,int $max): string
+    {
+        $value=$_POST[$key]??null;
+        if (!is_string($value)||strlen($value)>$max) { throw new \InvalidArgumentException('Invalid field'); }
+        return wp_unslash($value);
+    }
+
+    public static function prepare(): void
+    {
+        nocache_headers();
+        try {
+            [$user,$session,$origin,$store]=self::context();
+            if (!Throttle::confirm($user,self::field('password',16384))) { throw new \RuntimeException('Password confirmation failed'); }
+            $data=$store->locked($user->ID,static function() use($user,$session,$origin,$store):array {
+                if (Policy::target($user)) { throw new \RuntimeException('Already protected'); }
+                StepUp::verify('personal_setup',[]);
+                $codes=Recovery::generate($user->ID);
+                $store->revokeChallenges($user->ID);
+                $issued=$store->issue($user->ID,Policy::flowBinding($user,$session),'stepup',['personal_activation'=>true,'recovery_digest'=>Recovery::fingerprint($user->ID)]);
+                Recovery::log($user->ID,'codes_generated');
+                return ['codes'=>$codes,'token'=>$issued['token']];
+            });
+        } catch (\Throwable $e) {
+            wp_send_json_error(['message'=>__('Setup could not be completed. Protection is unchanged.','ay-passkeys')],400);return;
+        }
+        wp_send_json_success($data);
+    }
+
+    public static function activate(): void
+    {
+        nocache_headers();
+        try {
+            [$user,$session,$origin,$store]=self::context();
+            $token=self::field('token',100);
+            $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token):void {
+                $options=$store->consume($user->ID,Policy::flowBinding($user,$session),'stepup',$token);
+                if (($options['personal_activation']??false)!==true
+                    || !hash_equals((string)($options['recovery_digest']??''),Recovery::fingerprint($user->ID))
+                    || Recovery::remaining($user->ID)!==10
+                    || !$store->listForUser($user->ID,(string)parse_url($origin,PHP_URL_HOST))
+                    || Policy::target($user)) { throw new \RuntimeException('Setup expired or changed'); }
+                if (!update_user_meta($user->ID,'aypk_personal_protection','1')) { throw new \RuntimeException('Activation failed'); }
+                \WP_Session_Tokens::get_instance($user->ID)->destroy_all();
+                $store->revokeChallenges($user->ID);
+                Recovery::log($user->ID,'personal_enabled');
+            });
+        } catch (\Throwable $e) {
+            wp_send_json_error(['message'=>__('Setup expired or changed. Please start again.','ay-passkeys')],400);return;
+        }
+        wp_clear_auth_cookie();
+        wp_send_json_success(['redirect'=>wp_login_url(admin_url('profile.php'))]);
+    }
+
+    public static function render(\WP_User $user): void
+    {
+        if (!Profile::enabled() || $user->ID!==get_current_user_id() || !current_user_can('manage_options') || Policy::target($user)) { return; }
+        echo '<div id="aypk-personal" data-nonce="'.esc_attr(wp_create_nonce('aypk_personal')).'">';
+        echo '<h3>'.esc_html__('Protect my account','ay-passkeys').'</h3>';
+        echo '<p>'.esc_html__('Register your passkey above, then create your recovery codes and activate protection. No additional administrator is required.','ay-passkeys').'</p>';
+        echo '<p><label for="aypk-personal-password">'.esc_html__('Current password','ay-passkeys').'</label> <input id="aypk-personal-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Create recovery codes','ay-passkeys').'</button>';
+        echo '<div id="aypk-personal-confirm" hidden><pre id="aypk-personal-codes"></pre>';
+        echo '<p><label><input type="checkbox" id="aypk-personal-saved" /> '.esc_html__('I have saved my recovery codes.','ay-passkeys').'</label></p>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-activate" disabled>'.esc_html__('Activate protection','ay-passkeys').'</button></div>';
+        echo '<p id="aypk-personal-status" role="status" aria-live="polite"></p></div>';
+    }
+
+    public static function enqueue(string $hook): void
+    {
+        if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('manage_options')||Policy::target(wp_get_current_user())) {return;}
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.1',true);
+        wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup could not be completed. Check your password and passkey, then try again.','ay-passkeys')]);
+    }
+}

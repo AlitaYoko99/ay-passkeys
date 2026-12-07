@@ -5,13 +5,17 @@ namespace AY\Passkeys;
 /** A new WebAuthn assertion for one exact sensitive operation, not a reusable session elevation. */
 final class StepUp
 {
-    private static function context(): array
+    private static function context(string $action): array
     {
         $user=wp_get_current_user();
         $session=wp_get_session_token();
         $origin=Environment::origin(site_url());
-        if (!Profile::enabled() || !Policy::target($user) || !$user->exists()
-            || Policy::method($user,$session)!=='passkey' || !is_ssl() || $origin===null
+        $bootstrap=$action==='personal_setup' && !Policy::target($user)
+            && user_can($user,'manage_options') && strlen($session)>=32
+            && (int)wp_validate_auth_cookie('','logged_in')===$user->ID;
+        if (!Profile::enabled() || !$user->exists()
+            || (!$bootstrap && (!Policy::target($user) || Policy::method($user,$session)!=='passkey'))
+            || !is_ssl() || $origin===null
             || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
             || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
             || (int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
@@ -66,11 +70,12 @@ final class StepUp
     {
         nocache_headers();
         try {
-            [$user,$session,$origin,$store]=self::context();
             if (!check_ajax_referer('aypk_stepup','nonce',false)) { throw new \RuntimeException('Invalid nonce'); }
             $action=self::field('operation',32);
+            [$user,$session,$origin,$store]=self::context($action);
             $payload=match($action) {
                 'recovery_rotate'=>[],
+                'personal_setup'=>!Policy::target($user)&&current_user_can('manage_options')?[]:throw new \RuntimeException('Not authorized'),
                 'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action),
                 'policy_save'=>current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
@@ -96,7 +101,7 @@ final class StepUp
     /** Invoke only inside the separately authorized operation endpoint. */
     public static function verify(string $action,array $payload): string
     {
-        [$user,$session,$origin,$store]=self::context();
+        [$user,$session,$origin,$store]=self::context($action);
         $binding=self::binding($user,$session,$action,$payload);
         $options=$store->consume($user->ID,$binding,'stepup',self::field('stepup_token',100));
         if ($options===null) { throw new \RuntimeException('Missing or expired action proof'); }
@@ -108,7 +113,7 @@ final class StepUp
         $updated=Assertion::verify($origin,$options,Profile::handle($user->ID,$origin),$record,$json);
         if (!$store->replaceVerified($user->ID,$raw,$rp,$record,$updated)
             || !hash_equals($binding,self::binding($user,$session,$action,$payload))
-            || Policy::method($user,$session)!=='passkey') {
+            || ($action==='personal_setup' ? Policy::target($user) : Policy::method($user,$session)!=='passkey')) {
             throw new \RuntimeException('Verification context changed');
         }
         return hash('sha256',$raw);
@@ -118,7 +123,7 @@ final class StepUp
     {
         if (!in_array($hook,['profile.php','settings_page_ay-passkeys'],true)||!Profile::enabled()) { return; }
         $user=wp_get_current_user();
-        if (!Policy::target($user)||Policy::method($user,wp_get_session_token())!=='passkey') { return; }
+        if (Policy::target($user)?Policy::method($user,wp_get_session_token())!=='passkey':!current_user_can('manage_options')) { return; }
         wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.4',true);
         wp_localize_script('aypk-stepup','aypkStepUpConfig',[
             'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('aypk_stepup'),

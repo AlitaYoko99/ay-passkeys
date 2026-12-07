@@ -35,20 +35,20 @@ final class Profile
             echo '<p>' . esc_html__('Sign in with a passkey to manage your credentials.', 'ay-passkeys') . '</p>';
             return;
         }
-        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys'))) . '</p>';
+        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a passkey. Protection is activated separately below.', 'ay-passkeys'))) . '</p>';
         echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '" data-stepup="' . ($protected && !$replacement ? '1' : '0') . '">';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
         echo '<p><label for="aypk-label">' . esc_html__('Passkey name', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-label" type="text" maxlength="80" /></p>';
-        echo '<button type="button" id="aypk-register" class="button button-secondary">' . esc_html__('Register test passkey', 'ay-passkeys') . '</button> ';
+        echo '<button type="button" id="aypk-register" class="button button-secondary">' . esc_html__('Register passkey', 'ay-passkeys') . '</button> ';
         echo '<span role="status" id="aypk-result" aria-live="polite"></span>';
         if ($replacement) {
             // Keep the enrollment JS structure; hide credential management and deny it server-side.
             echo '<div hidden>';
         }
-        echo '<h3>' . esc_html__('Your test passkeys', 'ay-passkeys') . '</h3>';
-        echo '<p>' . esc_html__('To rename or remove a test passkey, confirm your current password above. Removing a credential here does not delete it from your device.', 'ay-passkeys') . '</p>';
+        echo '<h3>' . esc_html__('Your passkeys', 'ay-passkeys') . '</h3>';
+        echo '<p>' . esc_html__('To rename or remove a passkey, confirm your current password above. Removing a credential here does not delete it from your device.', 'ay-passkeys') . '</p>';
         echo '<table class="widefat striped"><thead><tr><th>' . esc_html__('Name', 'ay-passkeys') . '</th><th>' . esc_html__('Created', 'ay-passkeys') . '</th><th>' . esc_html__('Actions', 'ay-passkeys') . '</th></tr></thead><tbody id="aypk-list">';
         try {
             if ((int) get_option('aypk_dev_schema', 0) === Storage::VERSION) {
@@ -62,7 +62,7 @@ final class Profile
         } catch (\Throwable $e) {
             echo '<tr><td colspan="3">' . esc_html__('Unable to load passkeys.', 'ay-passkeys') . '</td></tr>';
         }
-        echo '</tbody></table><p id="aypk-empty" hidden>' . esc_html__('No test passkeys registered.', 'ay-passkeys') . '</p>';
+        echo '</tbody></table><p id="aypk-empty" hidden>' . esc_html__('No passkeys registered.', 'ay-passkeys') . '</p>';
         echo '<template id="aypk-row-template">';
         self::renderRow('', '', '');
         echo '</template>' . ($replacement ? '</div>' : '') . '</div>';
@@ -94,13 +94,13 @@ final class Profile
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
-            'success' => Login::target($user) ? ($method==='recovery'?__('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys'):__('Additional passkey registered.', 'ay-passkeys')) : __('Test passkey registered. Login protection is still disabled.', 'ay-passkeys'),
+            'success' => Login::target($user) ? ($method==='recovery'?__('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys'):__('Additional passkey registered.', 'ay-passkeys')) : __('Passkey registered. Protection is not active yet.', 'ay-passkeys'),
             'unsupported' => __('This browser does not support WebAuthn in this context.', 'ay-passkeys'),
             'working' => __('Waiting for passkey confirmation…', 'ay-passkeys'),
             'manageFailed' => __('Unable to change passkey. Confirm your current password and try again.', 'ay-passkeys'),
             'renamed' => __('Passkey renamed.', 'ay-passkeys'),
             'removed' => __('Passkey removed from WordPress.', 'ay-passkeys'),
-            'confirmRemove' => __('Remove this test passkey from WordPress?', 'ay-passkeys'),
+            'confirmRemove' => __('Remove this passkey from WordPress?', 'ay-passkeys'),
         ]);
     }
 
