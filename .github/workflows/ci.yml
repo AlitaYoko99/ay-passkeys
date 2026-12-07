@@ -66,6 +66,8 @@ jobs:
         run: php tests/e2e/recovery-race.php "$AYPK_FIXTURE/wordpress"
       - name: Concurrent password-confirmation rate limit
         run: php tests/e2e/throttle-race.php "$AYPK_FIXTURE/wordpress"
+      - name: Actual WP-CLI recovery and administrator activation preflight
+        run: bash tests/e2e/cli-recovery.sh
       - name: Print fixture errors on failure
         if: failure()
         run: |
