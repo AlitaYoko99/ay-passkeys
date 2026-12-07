@@ -151,7 +151,12 @@ final class Policy
         if ($status !== '') {
             echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
         }
-        echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="aypk_policy" />';
+        $protected=self::target(wp_get_current_user());
+        if ($protected && self::method(wp_get_current_user(),wp_get_session_token())!=='passkey') {
+            echo '<p>'.esc_html__('Sign in with a passkey before changing policy.','ay-passkeys').'</p>';
+            return;
+        }
+        echo '<form' . ($protected?' id="aypk-policy-stepup"':'') . ' method="post" action="' . esc_url(admin_url('admin-post.php')) . '"><input type="hidden" name="action" value="aypk_policy" />';
         wp_nonce_field('aypk_policy');
         echo '<fieldset><legend>' . esc_html__('Roles requiring a passkey', 'ay-passkeys') . '</legend>';
         foreach (wp_roles()->roles as $slug => $role) {
@@ -161,6 +166,7 @@ final class Policy
         echo '</fieldset><p><label>' . esc_html__('Confirm current password', 'ay-passkeys') .
             ' <input name="confirm_password" type="password" autocomplete="current-password" required maxlength="4096" /></label></p>';
         submit_button(__('Save development policy', 'ay-passkeys'));
+        echo '<p id="aypk-policy-stepup-status" role="status" aria-live="polite"></p>';
         echo '</form>';
     }
 
@@ -203,20 +209,10 @@ final class Policy
                 || !Throttle::confirm($user,wp_unslash($password))) {
                 throw new \RuntimeException('Password confirmation failed');
             }
-            $roles = $_POST['roles'] ?? [];
-            if (!is_array($roles) || count($roles) > 100) { throw new \RuntimeException('Invalid roles'); }
-            $known = wp_roles()->roles;
-            foreach ($roles as &$role) {
-                if (!is_string($role)) { throw new \RuntimeException('Invalid role'); }
-                $role = wp_unslash($role);
-                if (!isset($known[$role])) { throw new \RuntimeException('Unknown role'); }
+            $roles=StepUp::roles();
+            if (self::target($user)) {
+                StepUp::verify('policy_save',$roles);
             }
-            unset($role);
-            $roles = array_values(array_unique($roles));
-            sort($roles);
-            // Refuse interactive policy changes while the current account is protected.
-            // A later release needs passkey reauthentication and a real recovery procedure.
-            if (self::target($user)) { throw new \RuntimeException('Protected account policy changes disabled in preview'); }
             if ($roles) {
                 $origin = Environment::origin(site_url());
                 if ($origin === null || $origin !== Environment::origin(admin_url())

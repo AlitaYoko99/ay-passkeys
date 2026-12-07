@@ -138,7 +138,7 @@ final class Recovery
         if ($hook!=='profile.php' || !Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (!Policy::target($user) || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.0',true);
+        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.6.3',true);
         wp_localize_script('aypk-recovery','aypkRecovery',[
             'url'=>admin_url('admin-ajax.php'),
             'confirm'=>__('Replace all existing recovery codes?','ay-passkeys'),
@@ -162,6 +162,7 @@ final class Recovery
             $password=wp_unslash($password);
             if (!Throttle::confirm($user,$password)) { throw new \RuntimeException('Password confirmation failed'); }
             unset($password);
+            StepUp::verify('recovery_rotate',[]);
             $codes=self::generate($user->ID);
             self::log($user->ID,'codes_generated');
         } catch (\Throwable $e) {

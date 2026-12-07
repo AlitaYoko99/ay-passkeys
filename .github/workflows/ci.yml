@@ -31,6 +31,7 @@ jobs:
           node --check assets/enrollment.js
           node --check assets/login.js
           node --check assets/recovery.js
+          node --check assets/stepup.js
 
   wordpress-browser:
     runs-on: ubuntu-24.04

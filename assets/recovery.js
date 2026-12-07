@@ -11,8 +11,9 @@
         if(button.disabled || !window.confirm(aypkRecovery.confirm)) return;
         button.disabled=true; output.textContent=''; output.hidden=true;
         try {
+            const proof=await window.aypkStepUp('recovery_rotate');
             const pending=fetch(aypkRecovery.url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
-                body:new URLSearchParams({action:'aypk_recovery_generate',nonce:root.dataset.nonce,password:password.value})});
+                body:new URLSearchParams({action:'aypk_recovery_generate',nonce:root.dataset.nonce,password:password.value,...proof})});
             password.value='';
             const response=await pending;
             const result=await response.json();

@@ -321,6 +321,12 @@ try {
     await page.goto(origin+'/wp-admin/profile.php');
     await page.locator('#aypk-recovery').waitFor();
     execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    const recoveryRoot=page.locator('#aypk-recovery');
+    const rotationNonce=await recoveryRoot.getAttribute('data-nonce');
+    const missingProof=await post('aypk_recovery_generate',{password},rotationNonce);
+    assert.equal(missingProof.status(),400);
+    pass('password and marked session alone cannot rotate recovery codes');
+    execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
     await page.locator('#aypk-recovery-password').fill(password);
     page.once('dialog',dialog=>dialog.accept());
     await page.locator('#aypk-generate-codes').click();

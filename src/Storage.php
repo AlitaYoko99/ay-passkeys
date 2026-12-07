@@ -104,7 +104,7 @@ final class Storage
     private function checkContext(int $user, string $binding, string $purpose): void
     {
         if ($user < 1 || strlen($binding) < 32 || strlen($binding) > 512
-            || !in_array($purpose, ['register', 'authenticate'], true)) {
+            || !in_array($purpose, ['register', 'authenticate', 'stepup'], true)) {
             throw new \InvalidArgumentException('Invalid challenge context');
         }
     }
