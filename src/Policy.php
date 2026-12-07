@@ -152,6 +152,10 @@ final class Policy
             echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
         }
         $protected=self::target(wp_get_current_user());
+        if (!$protected && $roles) {
+            echo '<p>'.esc_html__('An active policy can only be changed by a protected administrator after fresh passkey verification.','ay-passkeys').'</p>';
+            return;
+        }
         if ($protected && self::method(wp_get_current_user(),wp_get_session_token())!=='passkey') {
             echo '<p>'.esc_html__('Sign in with a passkey before changing policy.','ay-passkeys').'</p>';
             return;
@@ -196,6 +200,8 @@ final class Policy
     public static function save(): void
     {
         $status = 'rejected';
+        $lock=null;
+        global $wpdb;
         try {
             if (!self::enabled() || !Profile::enabled() || !current_user_can('manage_options')
                 || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_ssl()
@@ -208,6 +214,19 @@ final class Policy
             if (!is_string($password) || strlen($password) > 16384
                 || !Throttle::confirm($user,wp_unslash($password))) {
                 throw new \RuntimeException('Password confirmation failed');
+            }
+            $lockKey='aypk-policy:'.substr(hash('sha256',DB_NAME.':'.$wpdb->options),0,52);
+            if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,5)',$lockKey))!=='1') {
+                throw new \RuntimeException('Policy lock unavailable');
+            }
+            $lock=$lockKey;
+            // Read authoritative DB state while holding the writer lock. Reject stale object-cache snapshots.
+            $stored=$wpdb->get_var($wpdb->prepare('SELECT option_value FROM %i WHERE option_name=%s',$wpdb->options,'aypk_dev_policy'));
+            if ($wpdb->last_error!=='') { throw new \RuntimeException('Policy read failed'); }
+            $current=$stored===null?[]:maybe_unserialize($stored);
+            if (!is_array($current)||$current!==self::config()) { throw new \RuntimeException('Policy changed'); }
+            if (!self::target($user) && !empty($current['roles'])) {
+                throw new \RuntimeException('Active policy requires a protected administrator');
             }
             $roles=StepUp::roles();
             if (self::target($user)) {
@@ -237,6 +256,8 @@ final class Policy
             $status = 'saved';
         } catch (\Throwable $e) {
             // Generic error; no secrets or account enumeration.
+        } finally {
+            if ($lock!==null) { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
         }
         wp_safe_redirect(add_query_arg('aypk_policy',$status,admin_url('options-general.php?page=ay-passkeys')));
         exit;

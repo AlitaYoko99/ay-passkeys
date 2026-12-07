@@ -75,8 +75,8 @@ final class StepUp
                 'policy_save'=>current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
             };
-            // Bound outstanding requests as well as password confirmations; separate ceremony budget is a later refinement.
-            if (!Throttle::reserve($user->ID)) { throw new \RuntimeException('Throttled'); }
+            // Separate budget for outstanding verification requests.
+            if (!Throttle::reserve($user->ID,'stepup')) { throw new \RuntimeException('Throttled'); }
             $rp=(string)parse_url($origin,PHP_URL_HOST);
             $rows=$store->listForUser($user->ID,$rp);
             if ($action==='credential_remove') {

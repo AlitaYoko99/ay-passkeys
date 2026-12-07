@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.6.4
+ * Version: 0.6.5
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -24,6 +24,12 @@ require_once __DIR__ . '/src/Policy.php';
 require_once __DIR__ . '/src/Recovery.php';
 require_once __DIR__ . '/src/Throttle.php';
 require_once __DIR__ . '/src/StepUp.php';
+require_once __DIR__ . '/src/Cleanup.php';
+add_filter('wp_authenticate_user', [Throttle::class, 'beforePassword'], 5, 2);
+add_action('init', [Cleanup::class, 'schedule']);
+add_action(Cleanup::HOOK, [Cleanup::class, 'run']);
+add_action('deleted_user', [Cleanup::class, 'deleted']);
+register_deactivation_hook(__FILE__, [Cleanup::class, 'unschedule']);
 add_action('wp_ajax_aypk_stepup_begin', [StepUp::class, 'begin']);
 add_action('admin_enqueue_scripts', [StepUp::class, 'enqueue'], 5);
 add_action('show_user_profile', [Recovery::class, 'render'], 20);

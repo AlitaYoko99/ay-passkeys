@@ -289,6 +289,12 @@ try {
     pass('role-protected user can sign in with passkey and retain marked session');
     assert.equal((await policyContext.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
     pass('unselected administrator retains normal session');
+    // The unprotected administrator previously activated the policy; cannot alter it thereafter.
+    const settingsUrl=origin+'/wp-admin/options-general.php?page=ay-passkeys';
+    await settings.goto(settingsUrl);
+    assert.equal(await settings.locator('input[name="action"][value="aypk_policy"]').count(),0);
+    assert.match(await settings.locator('body').innerText(),/active policy can only be changed/);
+    pass('active policy is read-only for unprotected administrators');
     const marked = (await context.cookies()).filter(c=>/^wordpress_(logged_in_|sec_)/.test(c.name));
     await page.goto('about:blank');
     assert.equal(fixture('role-cycle').trim(),'cycled');
