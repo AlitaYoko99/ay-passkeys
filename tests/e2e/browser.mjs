@@ -253,7 +253,6 @@ try {
     await form.locator('input[name="confirm_password"]').fill(password);
     await Promise.all([settings.waitForURL(url=>url.searchParams.get('aypk_policy')==='rejected'),form.locator('input[type="submit"]').click()]);
     pass('role activation rejected if any member lacks a passkey');
-    await settings.getByText('Advanced role policy',{exact:true}).click();
     const previousPolicyNonce=await form.locator('input[name="_wpnonce"]').inputValue();
     await form.locator('input[value="aypk_custom_editor"]').check();
     await form.locator('input[name="confirm_password"]').fill(password);

@@ -110,7 +110,7 @@ function render_settings(): void
             esc_html((string) parse_url($origin, PHP_URL_HOST)) . '</code></p>';
     }
     echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p>';
-    echo '</details><details><summary>'.esc_html__('Advanced role policy','ay-passkeys').'</summary>';
+    echo '</details><details' . (isset($_GET['aypk_policy'])?' open':'') . '><summary>'.esc_html__('Advanced role policy','ay-passkeys').'</summary>';
     Policy::render();
     echo '</details>';
     Recovery::renderAudit();

@@ -11,8 +11,10 @@ require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 add_filter('pre_wp_mail', '__return_true');
 wp_install('AY Passkeys E2E', 'aypk-admin', 'fixture@example.invalid', false, '', $password);
+if (getenv('AYPK_SINGLE_ADMIN')!=='1') {
 $second = wp_insert_user(['user_login' => 'aypk-other', 'user_pass' => $password, 'user_email' => 'other@example.invalid', 'role' => 'administrator']);
 if (is_wp_error($second)) { throw new RuntimeException('Second fixture user creation failed'); }
+}
 update_option('active_plugins', []);
 require_once ABSPATH.'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH.'wp-admin/includes/file.php';

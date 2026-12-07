@@ -42,7 +42,7 @@ final class Login
     {
         if (!$result instanceof \WP_User || !self::target($result)) { return $result; }
         // Reject a password-only success for the selected account even outside wp-login.
-        $denied = new \WP_Error('aypk_required', __('Passkey verification is required for this test account.', 'ay-passkeys'));
+        $denied = new \WP_Error('aypk_required', __('Passkey verification is required for this account.', 'ay-passkeys'));
         try {
             if (!self::$native || !is_string($password) || $password === '' || strlen($password) > 4096
                 || !wp_check_password($password, $result->user_pass, $result->ID)) {
