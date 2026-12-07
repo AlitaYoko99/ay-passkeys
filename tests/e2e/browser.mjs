@@ -295,6 +295,7 @@ try {
     // The unprotected administrator previously activated the policy; cannot alter it thereafter.
     const settingsUrl=origin+'/wp-admin/options-general.php?page=ay-passkeys';
     await settings.goto(settingsUrl);
+    await settings.getByText('Advanced role policy',{exact:true}).click();
     assert.equal(await settings.locator('input[name="action"][value="aypk_policy"]').count(),0);
     assert.match(await settings.locator('body').innerText(),/active policy can only be changed/);
     const downgrade=await policyContext.request.post(origin+'/wp-admin/admin-post.php',{form:{action:'aypk_policy',_wpnonce:previousPolicyNonce,confirm_password:password},headers:{origin},maxRedirects:0});
