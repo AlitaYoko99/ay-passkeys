@@ -2,16 +2,22 @@
 Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Requires PHP: 8.2
-Stable tag: 0.6.5
+Stable tag: 0.7.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Development foundation for passkey-based WordPress security. No authentication protection yet.
+Development-only passkey security for WordPress accounts. Not for production use.
 
 == Description ==
-This preview exposes preliminary environment diagnostics under Settings > AY Passkeys. Enrollment is available only on an explicitly enabled isolated development site. It does not alter login or enforce authentication. Do not rely on it for security. Not submitted to WordPress.org.
+AY Passkeys provides enrollment, two-step login, role policy, recovery and protected credential management on explicitly enabled isolated HTTPS development installations. Production enforcement is disabled. Do not use this preview on a live site. Not submitted to WordPress.org.
+
+== Installation ==
+Upload the development ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. Before enrollment, set WP_ENVIRONMENT_TYPE to development or local and define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Use Settings > AY Passkeys and your own user profile. No Composer installation is required for the packaged ZIP.
 
 == Changelog ==
+= 0.7.0 =
+* Build an installable development ZIP with isolated Composer dependencies and test the actual package.
+
 = 0.6.5 =
 * Restrict active policy changes, separate rate limits, and add scheduled data cleanup.
 

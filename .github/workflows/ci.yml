@@ -33,7 +33,24 @@ jobs:
           node --check assets/recovery.js
           node --check assets/stepup.js
 
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build isolated installable development ZIP
+        run: bash tools/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ay-passkeys-development-package
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
   wordpress-browser:
+    needs: package
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -46,8 +63,12 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Install locked PHP dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ay-passkeys-development-package
+          path: dist
+      - name: Verify ZIP checksum
+        run: cd dist && sha256sum -c ay-passkeys-0.7.0-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"

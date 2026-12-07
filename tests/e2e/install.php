@@ -14,6 +14,17 @@ wp_install('AY Passkeys E2E', 'aypk-admin', 'fixture@example.invalid', false, ''
 $second = wp_insert_user(['user_login' => 'aypk-other', 'user_pass' => $password, 'user_email' => 'other@example.invalid', 'role' => 'administrator']);
 if (is_wp_error($second)) { throw new RuntimeException('Second fixture user creation failed'); }
 update_option('active_plugins', []);
+require_once ABSPATH.'wp-admin/includes/class-wp-upgrader.php';
+require_once ABSPATH.'wp-admin/includes/file.php';
+add_filter('filesystem_method',static fn()=> 'direct');
+$skin=new Automatic_Upgrader_Skin();
+$upgrader=new Plugin_Upgrader($skin);
+$archive=$argv[2]??'';
+$installed=$upgrader->install($archive);
+if ($installed!==true || !is_file(WP_PLUGIN_DIR.'/ay-passkeys/vendor/scoper-autoload.php')) {
+    throw new RuntimeException('WordPress ZIP installation failed');
+}
+echo 'WordPress Plugin_Upgrader installed the scoped ZIP.' . PHP_EOL;
 $result = activate_plugin('ay-passkeys/ay-passkeys.php');
 if (is_wp_error($result) || !is_plugin_active('ay-passkeys/ay-passkeys.php')) {
     throw new RuntimeException('Plugin activation failed');

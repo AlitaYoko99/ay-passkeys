@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Build only from the locked dependency graph. Never run this on a live WP installation.
+set -euo pipefail
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo"
+version="$(sed -n 's/^ \* Version: //p' ay-passkeys.php)"
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/input" "$work/package/ay-passkeys" dist
+composer install --no-dev --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
+composer audit --locked
+cp -R vendor composer.json composer.lock "$work/input/"
+# Pinned build tool, not shipped with the plugin.
+curl --fail --silent --show-error --location --retry 3 https://github.com/humbug/php-scoper/releases/download/0.18.17/php-scoper.phar -o "$work/scoper.phar"
+php "$work/scoper.phar" --version
+cp tools/scoper.inc.php "$work/input/scoper.inc.php"
+(
+    cd "$work/input"
+    php "$work/scoper.phar" add-prefix --config=scoper.inc.php --output-dir="$work/scoped" --no-interaction
+)
+composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authoritative --no-plugins --no-scripts
+pkg="$work/package/ay-passkeys"
+cp -R ay-passkeys.php src assets readme.txt README.md LICENSE composer.json composer.lock "$pkg/"
+cp -R "$work/scoped/vendor" "$pkg/vendor"
+# Only two adapter source files import third-party symbols; keep all WP symbols untouched.
+python3 - "$pkg" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])
+for name in ['Registration.php','Assertion.php']:
+    f=p/'src'/name
+    s=f.read_text()
+    s=s.replace('use Webauthn\\','use AYPKVendor\\Webauthn\\')
+    assert 'use AYPKVendor\\Webauthn\\' in s
+    f.write_text(s)
+for f in (p/'src').glob('*.php'):
+    s=f.read_text()
+    if '/vendor/autoload.php' in s:
+        f.write_text(s.replace('/vendor/autoload.php','/vendor/scoper-autoload.php'))
+PY
+# Keep original upstream notices even if a scoper finder omits a license file.
+python3 - "$work/input/vendor" "$pkg/vendor" <<'PY'
+from pathlib import Path
+import shutil,sys
+src,dst=map(Path,sys.argv[1:])
+for f in src.rglob('*'):
+    if f.is_file() and f.name.lower().startswith(('license','licence','copying','notice','copyright')):
+        target=dst/f.relative_to(src)
+        target.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(f,target)
+PY
+test -f "$pkg/vendor/scoper-autoload.php"
+php tools/check-package.php "$pkg" "$repo/vendor/autoload.php"
+# ZIP includes the single WordPress plugin directory; no CI/test tooling or PHAR.
+archive="$repo/dist/ay-passkeys-$version-development.zip"
+rm -f "$archive"
+(cd "$work/package" && zip -q -r "$archive" ay-passkeys)
+unzip -tq "$archive"
+(cd "$repo/dist" && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+echo "Built $(basename "$archive")"

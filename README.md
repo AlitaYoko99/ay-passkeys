@@ -1,28 +1,21 @@
-# AY Passkeys
+# AY Passkeys v0.7.0 – development preview
 
-Development preview v0.6.5. **No login protection is active.** See [architecture](docs/architecture.md).
+**Do not install on production.** This package is intended for a separate disposable HTTPS single-site WordPress test instance. Production enforcement is deliberately disabled.
 
-## Isolated development enrollment
-Do not install on a production site. On a disposable, non-multisite WordPress HTTPS test installation with a DNS hostname, run Composer install from the plugin directory using the committed lockfile. Set WP_ENVIRONMENT_TYPE to development or local and explicitly define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Only an administrator's own profile exposes the test enrollment. Confirm the current password, enter a name, and register a test passkey. Unscoped vendor dependencies must not be used alongside other plugins; namespace isolation is required before release. Test registrations are not yet suitable for later production enforcement.
+## Install the packaged ZIP
 
-Run php tests/environment.php, php tests/storage.php and (with vendor installed) php tests/registration.php. GitHub Actions runs these checks and composer audit. The registration test uses the actual library with synthetic none-attestation fixtures; no browser or actual database is simulated by that test. No claim of WordPress/browser integration until tested.
+Upload the generated development ZIP through Plugins > Add New > Upload Plugin. It includes the locked, namespace-prefixed runtime libraries; no Composer command is needed on the target. Set `WP_ENVIRONMENT_TYPE` to `development` or `local` and define `AY_PASSKEYS_DEV_ENROLLMENT` as true in wp-config.php. Without these explicit flags the preview does not enforce authentication.
 
-CI additionally runs a disposable WordPress/MySQL/Chromium fixture with a virtual authenticator. See the Actions run for actual results; no physical device or production compatibility is implied.
+1. Sign in normally and open your own profile. Register a named passkey with current password.
+2. For a single test account, optionally set `AY_PASSKEYS_DEV_LOGIN_USER` to its exact username after enrollment. Alternatively use Settings > AY Passkeys for a role policy. Keep a separate recovery path; policy preflight must pass.
+3. Sign in using password plus passkey. Generate recovery codes from the verified profile with password and fresh passkey; save them offline.
+4. Add, rename and revoke passkeys with fresh verification. Revocation requires a different remaining key and signs out prior sessions.
+5. Local server operator emergency procedure: `wp ay-passkeys recovery <user-id>` (password still required). Only the development instance is supported.
 
-Own-profile test credentials are listed, renamed and removed with current-password confirmation. The browser receives existing credential IDs as WebAuthn exclusion descriptors; server-side removal does not remove device credentials. Still development only, no enforcement or last-passkey lockout policy.
+Recovery sessions last 15 minutes and retain ordinary WP permissions; not a capability sandbox. Existing role/session checks, limits, cleanup and audit are preview functionality. Multisite, arbitrary SSO, simultaneous administrative mutations, full lifecycle safeguards, physical authenticator testing and independent security review remain open.
 
-## Development-only two-step login
-After enrolling a test credential, set AY_PASSKEYS_DEV_LOGIN_USER to that administrator's exact login name in wp-config.php. The native password flow for that account requires an assertion before a WordPress session is created. Test credential management is blocked while selected. Remove the constant to return to enrollment. Never use this preview in production; existing sessions, other cookie issuers, API/application passwords, recovery, atomic rate limits and production policies remain out of scope. Fixed admin redirect and non-remembered login for this preview.
+## Build and tests
 
-## Development role policy
-Settings > AY Passkeys allows selecting existing WordPress roles (including custom roles). Every affected existing user must have a test credential before activation. Explicit dev flag required. Protected sessions carry a server-side policy marker; unmarked sessions and ordinary cookie issuers are rejected. Application passwords disabled for protected accounts. Protected accounts cannot change the preview policy or manage credentials; server-side recovery is not yet implemented. No production use, no multisite. New/promoted users without enrollment are denied until a trusted enrollment/recovery process is implemented. Changes to the policy rotate the marker generation. The role preflight is not transactional against concurrent role changes.
+Source uses unscoped locked dependencies only for development checks. Run `bash tools/build.sh` on a build host with Composer, PHP, Python 3, curl, zip and unzip. PHP-Scoper prefixes vendor libraries with AYPKVendor; only the two adapter imports and loader paths are changed in the distribution. GitHub Actions publishes a development ZIP and SHA-256 manifest as a build artifact, then uses that ZIP for WordPress browser/DB/CLI tests. No WordPress.org submission or production release.
 
-Development recovery: generate ten codes from a protected passkey-verified profile with current password. Alternatively, on the local development server use `wp ay-passkeys recovery <user-id>` after explicit confirmation. Password remains required. Recovery sessions expire server-side after 15 minutes and support replacement enrollment. Do not use on production.
-
-Policy activation now requires an unselected administrator or an enrolled administrator with unused recovery codes. Local CLI can provision codes before activation. Password confirmations share an atomic five-attempt/300-second budget.
-
-Protected recovery rotation and protected policy edits require fresh operation-bound WebAuthn verification as well as current password. Credential management for protected users remains restricted.
-
-Protected credential changes require fresh action-bound verification. Revocation requires a different remaining passkey and signs out existing sessions.
-
-Active role policies require a protected administrator with fresh proof for subsequent changes. Independent password, step-up and core-login budgets; hourly data cleanup and user deletion cleanup.
+See [architecture](docs/architecture.md) for design history and limits.
