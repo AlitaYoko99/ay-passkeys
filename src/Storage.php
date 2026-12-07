@@ -109,6 +109,11 @@ final class Storage
         }
     }
 
+    public function revokeChallenges(int $user): int|false
+    {
+        return $this->db->delete($this->challenges, ['user_id'=>$user], ['%d']);
+    }
+
     public function purgeExpired(): int|false
     {
         return $this->db->query($this->db->prepare('DELETE FROM %i WHERE expires_at <= %d LIMIT 1000', $this->challenges, time()));

@@ -50,6 +50,10 @@ final class Policy
         // The independent epoch also invalidates pending password+passkey ceremonies.
         update_user_meta($id, 'aypk_dev_role_epoch', bin2hex(random_bytes(32)));
         \WP_Session_Tokens::get_instance($id)->destroy_all();
+        if ((int)get_option('aypk_dev_schema', 0) === Storage::VERSION) {
+            global $wpdb;
+            (new Storage($wpdb))->revokeChallenges($id);
+        }
     }
 
     public static function roleSet(int $id, string $role, array $oldRoles): void
