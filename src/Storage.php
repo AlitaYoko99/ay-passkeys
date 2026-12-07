@@ -174,6 +174,18 @@ final class Storage
         ], ['%s', '%d', '%s']) === 1;
     }
 
+    /** Compare exact old record bytes; never overwrite a concurrent counter update or removed credential. */
+    public function replaceVerified(int $user, string $rawId, string $rpId, string $previous, string $updated): bool
+    {
+        if ($previous === $updated) {
+            return $this->find($user, $rawId, $rpId) === $previous;
+        }
+        return $this->db->query($this->db->prepare(
+            'UPDATE %i SET record_json = %s WHERE credential_hash = %s AND user_id = %d AND credential_id = %s AND rp_id = %s AND BINARY record_json = BINARY %s',
+            $this->credentials, $updated, hash('sha256',$rawId), $user, self::encode($rawId), $rpId, $previous
+        )) === 1;
+    }
+
     public function find(int $user, string $rawId, string $rpId): ?string
     {
         $record = $this->db->get_var($this->db->prepare(

@@ -144,6 +144,75 @@ try {
     assert.equal((await secondFinish).status(), 200);
     await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Test passkey registered'));
     pass('new registration after removal succeeds');
+    // Enable the single-account dev gate only after enrollment/management tests.
+    const {readFileSync,writeFileSync} = await import('node:fs');
+    const config = process.env.AYPK_FIXTURE + '/wordpress/wp-config.php';
+    const configText = readFileSync(config,'utf8');
+    assert.ok(configText.includes("define('AY_PASSKEYS_DEV_ENROLLMENT', true);"));
+    writeFileSync(config,configText.replace("define('AY_PASSKEYS_DEV_ENROLLMENT', true);",
+        "define('AY_PASSKEYS_DEV_ENROLLMENT', true);\ndefine('AY_PASSKEYS_DEV_LOGIN_USER', 'aypk-admin');"));
+    await context.clearCookies();
+    const noSession = async () => {
+        const cookies = await context.cookies();
+        assert.ok(!cookies.some(c=>/^wordpress_(logged_in_|sec_)/.test(c.name)), 'No WordPress auth cookies before passkey');
+        const admin = await context.request.get(origin+'/wp-admin/',{maxRedirects:0});
+        assert.equal(admin.status(),302);
+        assert.ok(admin.headers().location.includes('wp-login.php'));
+    };
+    const startLogin = async () => {
+        await page.goto(origin+'/wp-login.php');
+        await page.locator('#user_login').fill('aypk-admin');
+        await page.locator('#user_pass').fill(password);
+        await page.locator('#wp-submit').click();
+        await page.locator('#aypk-login').waitFor();
+        const flow = JSON.parse(await page.locator('#aypk-login').getAttribute('data-flow'));
+        await noSession();
+        return flow;
+    };
+    let flow = await startLogin();
+    const pendingCookie = (await context.cookies()).find(c=>c.name==='__Host-aypk_pending');
+    assert.ok(pendingCookie?.httpOnly && pendingCookie.secure && pendingCookie.sameSite==='Strict');
+    pass('correct password alone creates only a secure pending cookie, no WordPress session');
+    const stranger = await browser.newContext({ignoreHTTPSErrors:true});
+    const strangerResult = await stranger.request.post(flow.url,{form:{user:String(flow.user),token:flow.token,credential:'{}'},headers:{origin}});
+    assert.equal(strangerResult.status(),400);
+    await stranger.close();
+    pass('pending flow without bound browser cookie rejected');
+    const invalidAssertion = await context.request.post(flow.url,{form:{user:String(flow.user),token:flow.token,credential:'{}'},headers:{origin}});
+    assert.equal(invalidAssertion.status(),400);
+    await noSession();
+    pass('invalid assertion does not create session');
+    flow = await startLogin();
+    // Tamper a real signed assertion, then verify that a fresh challenge succeeds.
+    await page.route('**/wp-login.php?action=aypk_verify',async route=>{
+        const fields = new URLSearchParams(route.request().postData());
+        const payload = JSON.parse(fields.get('credential'));
+        const sig = Buffer.from(payload.response.signature,'base64url');
+        sig[sig.length-1] ^= 1;
+        payload.response.signature = sig.toString('base64url');
+        fields.set('credential',JSON.stringify(payload));
+        await route.continue({postData:fields.toString()});
+    });
+    await page.locator('#aypk-verify').click();
+    await page.waitForFunction(()=>document.querySelector('#aypk-login-status').textContent.includes('Verification failed'));
+    await noSession();
+    await page.unroute('**/wp-login.php?action=aypk_verify');
+    pass('tampered cryptographic signature rejected');
+    flow = await startLogin();
+    const loginResponse = page.waitForResponse(r=>r.url()===flow.url && r.request().method()==='POST');
+    await page.locator('#aypk-verify').click();
+    const verified = await loginResponse;
+    assert.equal(verified.status(),200);
+    assert.equal((await verified.json()).success,true);
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    assert.ok((await context.cookies()).some(c=>c.name.startsWith('wordpress_logged_in_')));
+    pass('valid browser assertion issues WordPress session and opens admin');
+    const verifiedPayload = Object.fromEntries(new URLSearchParams(verified.request().postData()));
+    await context.clearCookies();
+    const replayLogin = await context.request.post(flow.url,{form:verifiedPayload,headers:{origin}});
+    assert.equal(replayLogin.status(),400);
+    await noSession();
+    pass('replayed login assertion rejected after cookie removal');
     await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:secondAuthenticator.authenticatorId});
     await context.close();
     console.log(count + ' browser integration checks passed.');

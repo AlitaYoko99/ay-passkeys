@@ -29,6 +29,10 @@ final class Profile
             echo '<p>' . esc_html__('Enrollment is disabled. An isolated HTTPS development installation with Composer dependencies and explicit opt-in is required.', 'ay-passkeys') . '</p>';
             return;
         }
+        if (Login::target($user)) {
+            echo '<p>' . esc_html__('Test login is enabled. Disable it in the development configuration before managing test passkeys.', 'ay-passkeys') . '</p>';
+            return;
+        }
         echo '<p>' . esc_html__('Register a test passkey. This does not change your login or protect the account.', 'ay-passkeys') . '</p>';
         echo '<div id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '">';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
@@ -77,7 +81,7 @@ final class Profile
         if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('manage_options')) {
             return;
         }
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.3.2', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.4.0', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
@@ -111,6 +115,7 @@ final class Profile
             throw new \RuntimeException('Invalid origin');
         }
         $user = wp_get_current_user();
+        if (Login::target($user)) { throw new \RuntimeException('Management disabled during test login'); }
         $session = wp_get_session_token();
         if (!$user->exists() || strlen($session) < 32) {
             throw new \RuntimeException('No session');
@@ -121,7 +126,7 @@ final class Profile
         return [$origin, $user, hash_hmac('sha256', $session, $user->user_pass), new Storage($wpdb)];
     }
 
-    private static function handle(int $id, string $origin): string
+    public static function handle(int $id, string $origin): string
     {
         $secret = get_option('aypk_dev_handle_secret', '');
         if ($secret === '') {

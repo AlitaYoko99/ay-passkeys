@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: AY Passkeys
- * Description: Development foundation for passkey-based administrator security. Authentication is not enabled yet.
- * Version: 0.3.2
+ * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
+ * Version: 0.4.0
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -18,6 +18,14 @@ require_once __DIR__ . '/src/Storage.php';
 
 require_once __DIR__ . '/src/Registration.php';
 require_once __DIR__ . '/src/Profile.php';
+require_once __DIR__ . '/src/Assertion.php';
+require_once __DIR__ . '/src/Login.php';
+
+add_action('login_form_login', [Login::class, 'native']);
+add_filter('authenticate', [Login::class, 'gate'], PHP_INT_MAX, 3);
+add_filter('login_message', [Login::class, 'message']);
+add_action('login_enqueue_scripts', [Login::class, 'enqueue']);
+add_action('login_form_aypk_verify', [Login::class, 'finish']);
 
 add_action('show_user_profile', [Profile::class, 'render']);
 add_action('admin_enqueue_scripts', [Profile::class, 'enqueue']);
@@ -50,7 +58,7 @@ function render_settings(): void
     ];
     echo '<div class="wrap"><h1>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h1>';
     echo '<div class="notice notice-warning inline"><p>' .
-        esc_html__('Development preview. Passkey authentication is not implemented or enforced. Existing login behaviour is unchanged.', 'ay-passkeys') .
+        esc_html__('Development preview. Experimental login is limited to an explicitly configured test account. No production enforcement.', 'ay-passkeys') .
         '</p></div>';
     echo '<h2>' . esc_html__('Environment checks', 'ay-passkeys') . '</h2>';
     echo '<table class="widefat striped"><tbody>';
