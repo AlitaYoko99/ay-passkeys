@@ -39,6 +39,7 @@ if (defined('WP_CLI') && WP_CLI) {
     \WP_CLI::add_command('ay-passkeys recovery', [Recovery::class, 'cli']);
 }
 
+add_filter('map_meta_cap', [Policy::class, 'protectAdmin'], PHP_INT_MAX, 4);
 add_filter('send_auth_cookies', [Policy::class, 'cookies'], PHP_INT_MAX, 6);
 add_filter('determine_current_user', [Policy::class, 'current'], PHP_INT_MAX);
 add_action('auth_redirect', [Policy::class, 'adminRedirect'], PHP_INT_MAX);

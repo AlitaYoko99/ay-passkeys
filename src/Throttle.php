@@ -36,7 +36,7 @@ final class Throttle
         $engine=$wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s',$table));
         if (!is_array($keys) || count($keys)!==1 || ($keys[0]['Column_name']??'')!=='user_id'
             || strcasecmp((string)$engine,'InnoDB')!==0) { throw new \RuntimeException('Rate-limit storage unavailable'); }
-        if (!update_option(self::schema($kind),1,false) && (int)get_option('aypk_dev_limits_schema',0)!==1) {
+        if (!update_option(self::schema($kind),1,false) && (int)get_option(self::schema($kind),0)!==1) {
             throw new \RuntimeException('Rate-limit schema state unavailable');
         }
     }

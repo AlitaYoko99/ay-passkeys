@@ -252,10 +252,12 @@ try {
     await form.locator('input[name="confirm_password"]').fill(password);
     await Promise.all([settings.waitForURL(url=>url.searchParams.get('aypk_policy')==='rejected'),form.locator('input[type="submit"]').click()]);
     pass('role activation rejected if any member lacks a passkey');
+    const previousPolicyNonce=await form.locator('input[name="_wpnonce"]').inputValue();
     await form.locator('input[value="aypk_custom_editor"]').check();
     await form.locator('input[name="confirm_password"]').fill(password);
     await Promise.all([settings.waitForURL(url=>url.searchParams.get('aypk_policy')==='saved'),form.locator('input[type="submit"]').click()]);
-    assert.equal(await form.locator('input[value="aypk_custom_editor"]').isChecked(),true);
+    assert.match(await settings.locator('body').innerText(),/Policy saved/);
+    assert.equal(await form.count(),0);
     pass('custom role activation saved through central settings');
     const stale = await context.request.get(origin+'/wp-admin/',{maxRedirects:0});
     assert.equal(stale.status(),302);
@@ -294,7 +296,10 @@ try {
     await settings.goto(settingsUrl);
     assert.equal(await settings.locator('input[name="action"][value="aypk_policy"]').count(),0);
     assert.match(await settings.locator('body').innerText(),/active policy can only be changed/);
-    pass('active policy is read-only for unprotected administrators');
+    const downgrade=await policyContext.request.post(origin+'/wp-admin/admin-post.php',{form:{action:'aypk_policy',_wpnonce:previousPolicyNonce,confirm_password:password},headers:{origin},maxRedirects:0});
+    assert.equal(downgrade.status(),302);
+    assert.ok(downgrade.headers().location.includes('aypk_policy=rejected'));
+    pass('active policy is read-only for unprotected administrators, including direct POST');
     const marked = (await context.cookies()).filter(c=>/^wordpress_(logged_in_|sec_)/.test(c.name));
     await page.goto('about:blank');
     assert.equal(fixture('role-cycle').trim(),'cycled');

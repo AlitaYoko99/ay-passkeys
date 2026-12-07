@@ -154,6 +154,7 @@ final class Policy
         $protected=self::target(wp_get_current_user());
         if (!$protected && $roles) {
             echo '<p>'.esc_html__('An active policy can only be changed by a protected administrator after fresh passkey verification.','ay-passkeys').'</p>';
+            echo '<p>'.esc_html(implode(', ',array_map(static fn($role)=>translate_user_role(wp_roles()->roles[$role]['name']??$role),$roles))).'</p>';
             return;
         }
         if ($protected && self::method(wp_get_current_user(),wp_get_session_token())!=='passkey') {
@@ -175,7 +176,7 @@ final class Policy
     }
 
     /** Activation guard only: require a remaining administrator or an enrolled administrator with recovery. */
-    private static function assertAdminRecovery(array $roles): void
+    private static function assertAdminRecovery(array $roles,int $excluded=0): void
     {
         if (!$roles) { return; }
         $origin=Environment::origin(site_url());
@@ -187,7 +188,7 @@ final class Policy
         do {
             $users=get_users(['number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
             foreach ($users as $admin) {
-                if (!user_can($admin,'manage_options')) { continue; }
+                if ($admin->ID===$excluded || !user_can($admin,'manage_options')) { continue; }
                 $named=defined('AY_PASSKEYS_DEV_LOGIN_USER') && AY_PASSKEYS_DEV_LOGIN_USER===$admin->user_login;
                 if (!$named && !array_intersect($roles,$admin->roles)) { return; }
                 if ($store->listForUser($admin->ID,$rp) && Recovery::remaining($admin->ID)>0) { return; }
@@ -195,6 +196,40 @@ final class Policy
             $offset+=count($users);
         } while(count($users)===100);
         throw new \RuntimeException('No administrator recovery path');
+    }
+
+    /** Require a protected policy operator, not only an unselected break-glass account. */
+    private static function assertPolicyOperator(array $roles,int $excluded=0): void
+    {
+        if (!$roles) { return; }
+        $origin=Environment::origin(site_url());
+        if ($origin===null) { throw new \RuntimeException('Invalid policy origin'); }
+        global $wpdb;
+        $store=new Storage($wpdb);
+        $rp=(string)parse_url($origin,PHP_URL_HOST);
+        $offset=0;
+        do {
+            $users=get_users(['role__in'=>$roles,'number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
+            foreach($users as $admin) {
+                if ($admin->ID!==$excluded && user_can($admin,'manage_options') && $store->listForUser($admin->ID,$rp)) { return; }
+            }
+            $offset+=count($users);
+        } while(count($users)===100);
+        throw new \RuntimeException('No protected administrator available to manage policy');
+    }
+
+    /** Conservative guard for core capability-checked account deletion and role changes. */
+    public static function protectAdmin(array $caps,string $cap,int $actor,array $args): array
+    {
+        if (!self::enabled() || !in_array($cap,['delete_user','promote_user'],true)
+            || empty($args[0]) || empty(self::config()['roles'])) { return $caps; }
+        $target=get_user_by('id',(int)$args[0]);
+        if (!$target instanceof \WP_User || !user_can($target,'manage_options')) { return $caps; }
+        try {
+            self::assertPolicyOperator(self::config()['roles'],$target->ID);
+            self::assertAdminRecovery(self::config()['roles'],$target->ID);
+        } catch (\Throwable $e) { return ['do_not_allow']; }
+        return $caps;
     }
 
     public static function save(): void
@@ -250,6 +285,7 @@ final class Policy
                     $offset += count($users);
                 } while (count($users) === 100);
             }
+            self::assertPolicyOperator($roles);
             self::assertAdminRecovery($roles);
             $config = ['roles'=>$roles,'generation'=>bin2hex(random_bytes(32))];
             if (!update_option('aypk_dev_policy',$config,false)) { throw new \RuntimeException('Policy save failed'); }

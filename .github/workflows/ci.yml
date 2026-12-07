@@ -71,6 +71,8 @@ jobs:
         run: bash tests/e2e/cli-recovery.sh
       - name: Concurrent last credential revocation
         run: php tests/e2e/credential-race.php "$AYPK_FIXTURE/wordpress"
+      - name: Core administrator safeguards, login budgets and scheduled cleanup
+        run: php tests/e2e/lifecycle.php "$AYPK_FIXTURE/wordpress"
       - name: Print fixture errors on failure
         if: failure()
         run: |
