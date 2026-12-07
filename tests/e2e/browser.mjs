@@ -334,8 +334,10 @@ try {
     const previousCodes=(await page.locator('#aypk-recovery-codes').textContent()).trim().split('\n');
     assert.equal(previousCodes.length,10);
     await page.locator('#aypk-recovery-password').fill(password);
+    const rotationRequest=page.waitForRequest(r=>r.url().endsWith('/wp-admin/admin-ajax.php')&&new URLSearchParams(r.postData()||'').get('action')==='aypk_recovery_generate');
     page.once('dialog',dialog=>dialog.accept());
     await page.locator('#aypk-generate-codes').click();
+    const rotationPayload=Object.fromEntries(new URLSearchParams((await rotationRequest).postData()));
     await page.waitForFunction(old=>document.querySelector('#aypk-recovery-codes').textContent.length>0 && !document.querySelector('#aypk-recovery-codes').textContent.includes(old),previousCodes[0]);
     const codes=(await page.locator('#aypk-recovery-codes').textContent()).trim().split('\n');
     assert.equal(codes.length,10);
@@ -346,6 +348,11 @@ try {
     pass('ten unique recovery codes generated in verified session and not redisplayed');
     assert.equal(execFileSync('php',['tests/e2e/recovery-fixture.php',process.env.AYPK_FIXTURE+'/wordpress','stored'],{input:JSON.stringify(codes),encoding:'utf8'}).trim(),'hashed');
     pass('recovery storage contains only expected HMAC digests');
+    execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    const repeatedRotation=await post('aypk_recovery_generate',rotationPayload,rotationNonce);
+    assert.equal(repeatedRotation.status(),400);
+    assert.equal(execFileSync('php',['tests/e2e/recovery-fixture.php',process.env.AYPK_FIXTURE+'/wordpress','stored'],{input:JSON.stringify(codes),encoding:'utf8'}).trim(),'hashed');
+    pass('consumed step-up proof cannot rotate codes again');
     await page.goto('about:blank');
     await context.clearCookies();
     await beginRoleLogin();
@@ -397,6 +404,32 @@ try {
     assert.match(await page.locator('body').innerText(),/recovery_login/);
     assert.ok(!(await page.locator('body').innerText()).includes(codes[0]));
     pass('security log records recovery event without plaintext code');
+    // Exercise protected administrator policy form, including altered payload after fresh assertion.
+    execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    const protectedForm=page.locator('#aypk-policy-stepup');
+    await protectedForm.waitFor();
+    const actionUrl=await protectedForm.getAttribute('action');
+    let originalPolicyPost;
+    await page.route('**/wp-admin/admin-post.php',async route=>{
+        const fields=new URLSearchParams(route.request().postData()||'');
+        if(fields.get('action')!=='aypk_policy'){await route.continue();return;}
+        originalPolicyPost=fields.toString();
+        fields.delete('roles[]');
+        await route.continue({postData:fields.toString()});
+    });
+    await protectedForm.locator('[name=confirm_password]').fill(password);
+    await Promise.all([page.waitForURL(url=>url.searchParams.get('aypk_policy')==='rejected'),protectedForm.locator('[type=submit]').click()]);
+    await page.unroute('**/wp-admin/admin-post.php');
+    assert.ok(originalPolicyPost);
+    assert.equal(await protectedForm.locator('input[value="aypk_custom_editor"]').isChecked(),true);
+    pass('policy proof cannot authorize a changed role selection');
+    const acceptedPolicy=await context.request.post(actionUrl,{data:originalPolicyPost,headers:{origin,'Content-Type':'application/x-www-form-urlencoded'},maxRedirects:0});
+    assert.equal(acceptedPolicy.status(),302);
+    assert.ok(acceptedPolicy.headers().location.includes('aypk_policy=saved'));
+    const staleProofSession=await context.request.get(origin+'/wp-admin/',{maxRedirects:0});
+    assert.equal(staleProofSession.status(),302);
+    assert.ok(staleProofSession.headers().location.includes('wp-login.php'));
+    pass('protected policy edit accepts exact fresh proof and invalidates previous session');
     await api.close();
     await policyContext.close();
     await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:replacementAuthenticator.authenticatorId});
