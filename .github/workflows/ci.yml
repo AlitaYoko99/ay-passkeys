@@ -19,20 +19,13 @@ jobs:
           find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
           php tests/environment.php
           php tests/storage.php
-      - name: Resolve candidate dependencies
+      - name: Install audited locked dependencies
         run: |
           composer --version
-          if test -f composer.lock; then
-            composer install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
-          else
-            composer update --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
-          fi
-          composer validate --strict --no-check-all # Intentional exact library pin; audit remains mandatory
+          composer install --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
+          composer validate --strict --no-check-all
           composer audit --locked
-      - name: Preserve audited lock candidate
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: composer-lock-candidate
-          path: composer.lock
-          if-no-files-found: error
-          retention-days: 7
+      - name: Real-library registration fixture checks
+        run: |
+          php tests/registration.php
+          node --check assets/enrollment.js
