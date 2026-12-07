@@ -134,6 +134,46 @@ final class Storage
         }
     }
 
+    /** Metadata for one user's own RP only. Never expose the public-key record. */
+    public function listForUser(int $user, string $rpId): array
+    {
+        $rows = $this->db->get_results($this->db->prepare(
+            'SELECT credential_hash, credential_id, label, created_at FROM %i WHERE user_id = %d AND rp_id = %s ORDER BY created_at DESC, credential_hash ASC LIMIT 101',
+            $this->credentials, $user, $rpId
+        ), ARRAY_A);
+        if (!is_array($rows) || $this->db->last_error !== '') {
+            throw new \RuntimeException('Could not list credentials');
+        }
+        return $rows;
+    }
+
+    public function rename(int $user, string $rpId, string $hash, string $label): bool
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $hash) || $label === '' || strlen($label) > 100) {
+            throw new \InvalidArgumentException('Invalid credential metadata');
+        }
+        $where = ['credential_hash' => $hash, 'user_id' => $user, 'rp_id' => $rpId];
+        $result = $this->db->update($this->credentials, ['label' => $label], $where, ['%s'], ['%s', '%d', '%s']);
+        if ($result === 1) {
+            return true;
+        }
+        // An unchanged label is an idempotent success, not an authorization bypass.
+        return $result === 0 && $this->db->get_var($this->db->prepare(
+            'SELECT credential_hash FROM %i WHERE credential_hash = %s AND user_id = %d AND rp_id = %s AND label = %s',
+            $this->credentials, $hash, $user, $rpId, $label
+        )) === $hash;
+    }
+
+    public function remove(int $user, string $rpId, string $hash): bool
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $hash)) {
+            throw new \InvalidArgumentException('Invalid credential identifier');
+        }
+        return $this->db->delete($this->credentials, [
+            'credential_hash' => $hash, 'user_id' => $user, 'rp_id' => $rpId,
+        ], ['%s', '%d', '%s']) === 1;
+    }
+
     public function find(int $user, string $rawId, string $rpId): ?string
     {
         $record = $this->db->get_var($this->db->prepare(

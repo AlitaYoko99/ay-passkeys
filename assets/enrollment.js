@@ -7,6 +7,24 @@
     const label = document.getElementById('aypk-label');
     const status = document.getElementById('aypk-result');
     const cfg = window.aypkEnrollment;
+    const list = document.getElementById('aypk-list');
+    const empty = document.getElementById('aypk-empty');
+    const template = document.getElementById('aypk-row-template');
+    const updateEmpty = () => { empty.hidden = !!list.querySelector('tr'); };
+    const appendRow = data => {
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.dataset.aypkId = data.hash;
+        row.querySelector('.aypk-row-label').value = data.label;
+        row.querySelector('.aypk-row-date').textContent = data.created;
+        list.prepend(row);
+        updateEmpty();
+    };
+    updateEmpty();
+    let busy = false;
+    const lock = value => {
+        busy = value;
+        root.querySelectorAll('button').forEach(control => { control.disabled = value || (control === button && !supported); });
+    };
     const decode = value => Uint8Array.from(atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4)), c => c.charCodeAt(0));
     const encode = buffer => btoa(Array.from(new Uint8Array(buffer), b => String.fromCharCode(b)).join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const post = async (action, data) => {
@@ -21,14 +39,15 @@
     for (const field of [password, label]) field.addEventListener('keydown', e => {
         if (e.key === 'Enter') e.preventDefault();
     });
-    if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+    const supported = !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials);
+    if (!supported) {
         button.disabled = true;
         status.textContent = cfg.unsupported;
-        return;
+        // Management remains available on browsers without WebAuthn.
     }
     button.addEventListener('click', async () => {
-        if (button.disabled) return;
-        button.disabled = true;
+        if (busy || button.disabled) return;
+        lock(true);
         status.textContent = cfg.working;
         try {
             const pending = post('aypk_enroll_begin', {password: password.value});
@@ -50,14 +69,44 @@
                 },
                 clientExtensionResults: credential.getClientExtensionResults()
             };
-            await post('aypk_enroll_finish', {token: issued.token, credential: JSON.stringify(payload), label: label.value});
+            const registered = await post('aypk_enroll_finish', {token: issued.token, credential: JSON.stringify(payload), label: label.value});
+            appendRow(registered);
             status.textContent = cfg.success;
             label.value = '';
         } catch (_) {
             status.textContent = cfg.failed;
         } finally {
             password.value = '';
-            button.disabled = false;
+            lock(false);
+        }
+    });
+    list.addEventListener('click', async event => {
+        const control = event.target.closest('button');
+        const row = control?.closest('tr[data-aypk-id]');
+        if (!row || busy) return;
+        const operation = control.classList.contains('aypk-rename') ? 'rename' :
+            control.classList.contains('aypk-remove') ? 'remove' : '';
+        if (!operation || (operation === 'remove' && !window.confirm(cfg.confirmRemove))) return;
+        lock(true);
+        try {
+            const field = row.querySelector('.aypk-row-label');
+            const pending = post('aypk_manage', {operation, hash: row.dataset.aypkId,
+                label: field.value, password: password.value});
+            password.value = '';
+            const data = await pending;
+            if (operation === 'remove') {
+                row.remove();
+                updateEmpty();
+                status.textContent = cfg.removed;
+            } else {
+                field.value = data.label;
+                status.textContent = cfg.renamed;
+            }
+        } catch (_) {
+            status.textContent = cfg.manageFailed;
+        } finally {
+            password.value = '';
+            lock(false);
         }
     });
 })();

@@ -76,7 +76,75 @@ try {
     assert.ok(guestResponse.status() >= 400);
     await guest.close();
     pass('unauthenticated enrollment rejected');
+    const row = page.locator('#aypk-list tr[data-aypk-id]');
+    await row.waitFor();
+    assert.equal(await row.locator('.aypk-row-label').inputValue(), 'Virtual test passkey');
+    const hash = await row.getAttribute('data-aypk-id');
+    assert.match(hash, /^[a-f0-9]{64}$/);
+    await page.reload();
+    assert.equal(await row.locator('.aypk-row-label').inputValue(), 'Virtual test passkey');
+    pass('own credential listed after reload');
+    const denied = await post('aypk_manage', {operation:'rename', hash, label:'Denied', password:'wrong'});
+    assert.equal(denied.status(), 400);
+    pass('management requires current password');
+    await page.locator('#aypk-password').fill(password);
+    await row.locator('.aypk-row-label').fill('Renamed test passkey');
+    await row.locator('.aypk-rename').click();
+    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent === 'Passkey renamed.');
+    await page.reload();
+    assert.equal(await row.locator('.aypk-row-label').inputValue(), 'Renamed test passkey');
+    pass('rename persisted');
+    // Second administrator cannot view or change the first user's credential.
+    const other = await browser.newContext({ignoreHTTPSErrors:true});
+    await other.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const otherPage = await other.newPage();
+    await otherPage.goto(origin + '/wp-login.php');
+    await otherPage.locator('#user_login').fill('aypk-other');
+    await otherPage.locator('#user_pass').fill(password);
+    await Promise.all([otherPage.waitForURL(url => url.pathname.startsWith('/wp-admin/')), otherPage.locator('#wp-submit').click()]);
+    await otherPage.goto(origin + '/wp-admin/profile.php');
+    const otherNonce = await otherPage.locator('#aypk-enrollment').getAttribute('data-nonce');
+    assert.equal(await otherPage.locator('#aypk-list tr[data-aypk-id]').count(), 0);
+    const otherDelete = await other.request.post(origin + '/wp-admin/admin-ajax.php', {
+        form:{action:'aypk_manage', nonce:otherNonce, operation:'remove', hash, password},headers:{origin}
+    });
+    assert.equal(otherDelete.status(), 400);
+    await other.close();
+    pass('other administrator cannot list or remove credential');
+    // First user's fifth password-confirmed attempt: inspect exclusion list, then consume invalid response.
+    const freshNonce = await page.locator('#aypk-enrollment').getAttribute('data-nonce');
+    const begin = await post('aypk_enroll_begin', {password}, freshNonce);
+    assert.equal(begin.status(), 200);
+    const issued = (await begin.json()).data;
+    assert.equal(issued.options.excludeCredentials.length, 1);
+    assert.equal(issued.options.excludeCredentials[0].id, JSON.parse(payload.credential).rawId);
+    const invalid = await post('aypk_enroll_finish', {token:issued.token, credential:'{}', label:''}, freshNonce);
+    assert.equal(invalid.status(), 400);
+    pass('existing credential included in exclusion list');
+    // Reset only the test fixture throttle through the local test CLI, not through any web endpoint.
+    const {execFileSync} = await import('node:child_process');
+    execFileSync('php', ['tests/e2e/reset-throttle.php', process.env.AYPK_FIXTURE + '/wordpress']);
+    await page.locator('#aypk-password').fill(password);
+    page.once('dialog', dialog => dialog.accept());
+    await row.locator('.aypk-remove').click();
+    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent === 'Passkey removed from WordPress.');
+    await page.reload();
+    assert.equal(await page.locator('#aypk-list tr[data-aypk-id]').count(), 0);
+    pass('own credential removed and list remains empty after reload');
+    // Device credentials are not deleted by a server-side removal. Re-register with a fresh virtual authenticator.
     await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId});
+    const secondAuthenticator = await cdp.send('WebAuthn.addVirtualAuthenticator', {options: {
+        protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true
+    }});
+    const secondFinish = page.waitForResponse(r => r.url().endsWith('/wp-admin/admin-ajax.php') &&
+        new URLSearchParams(r.request().postData() || '').get('action') === 'aypk_enroll_finish');
+    await page.locator('#aypk-password').fill(password);
+    await page.locator('#aypk-label').fill('Virtual test passkey');
+    await page.locator('#aypk-register').click();
+    assert.equal((await secondFinish).status(), 200);
+    await page.waitForFunction(() => document.querySelector('#aypk-result').textContent.includes('Test passkey registered'));
+    pass('new registration after removal succeeds');
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:secondAuthenticator.authenticatorId});
     await context.close();
     console.log(count + ' browser integration checks passed.');
 } finally {

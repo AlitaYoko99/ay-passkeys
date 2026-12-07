@@ -32,3 +32,6 @@ Locked exact audited dependency artifact from run 47779447859 imported with both
 
 ## 0.3.1 integration test fixture
 Disposable GitHub-hosted runner, WordPress 6.6.9 and 6.9.10, real MySQL, loopback TLS proxy and Chromium virtual CTAP2 authenticator. CI-only certificate bypass in isolated browser; no production configuration change. Tests exercise normal login, nonce/password/origin rejection, actual browser enrollment, replay, unauthenticated requests, credential ownership and database persistence. Test execution must be verified before calling integration complete. No physical authenticator or production readiness claim.
+
+## 0.3.2 test credential management
+Own user/RP-scoped metadata listing, rename and removal; all mutations require the current password and authenticated same-origin POST with nonce. No raw record is exposed to the UI. Existing credential IDs populate exclusion descriptors. Limit 100 is a development bound, not a transactional production quota. Last-passkey removal is intentionally possible because preview login enforcement is off; production recovery/last-key policy remains open. Two independent PHP/MySQL connections exercise one-time challenge consumption. Real-browser tests cover listing, persisted rename, cross-account denial, removal and re-registration.

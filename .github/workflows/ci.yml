@@ -58,6 +58,8 @@ jobs:
         run: node tests/e2e/browser.mjs
       - name: Inspect persisted MySQL state
         run: php tests/e2e/database.php "$AYPK_FIXTURE/wordpress"
+      - name: Concurrent challenge consumption on MySQL
+        run: php tests/e2e/race.php "$AYPK_FIXTURE/wordpress"
       - name: Print fixture errors on failure
         if: failure()
         run: |

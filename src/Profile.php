@@ -36,7 +36,40 @@ final class Profile
         echo '<p><label for="aypk-label">' . esc_html__('Passkey name', 'ay-passkeys') . '</label> ';
         echo '<input id="aypk-label" type="text" maxlength="80" /></p>';
         echo '<button type="button" id="aypk-register" class="button button-secondary">' . esc_html__('Register test passkey', 'ay-passkeys') . '</button> ';
-        echo '<span role="status" id="aypk-result" aria-live="polite"></span></div>';
+        echo '<span role="status" id="aypk-result" aria-live="polite"></span>';
+        echo '<h3>' . esc_html__('Your test passkeys', 'ay-passkeys') . '</h3>';
+        echo '<p>' . esc_html__('To rename or remove a test passkey, confirm your current password above. Removing a credential here does not delete it from your device.', 'ay-passkeys') . '</p>';
+        echo '<table class="widefat striped"><thead><tr><th>' . esc_html__('Name', 'ay-passkeys') . '</th><th>' . esc_html__('Created', 'ay-passkeys') . '</th><th>' . esc_html__('Actions', 'ay-passkeys') . '</th></tr></thead><tbody id="aypk-list">';
+        try {
+            if ((int) get_option('aypk_dev_schema', 0) === Storage::VERSION) {
+                global $wpdb;
+                $store = new Storage($wpdb);
+                $rp = (string) parse_url(self::origin(), PHP_URL_HOST);
+                foreach ($store->listForUser($user->ID, $rp) as $row) {
+                    self::renderRow($row['credential_hash'], $row['label'], self::date((int) $row['created_at']));
+                }
+            }
+        } catch (\Throwable $e) {
+            echo '<tr><td colspan="3">' . esc_html__('Unable to load passkeys.', 'ay-passkeys') . '</td></tr>';
+        }
+        echo '</tbody></table><p id="aypk-empty" hidden>' . esc_html__('No test passkeys registered.', 'ay-passkeys') . '</p>';
+        echo '<template id="aypk-row-template">';
+        self::renderRow('', '', '');
+        echo '</template></div>';
+    }
+
+    private static function date(int $timestamp): string
+    {
+        return wp_date(get_option('date_format') . ' ' . get_option('time_format'), $timestamp);
+    }
+
+    private static function renderRow(string $hash, string $label, string $date): void
+    {
+        echo '<tr data-aypk-id="' . esc_attr($hash) . '">';
+        echo '<td><input class="aypk-row-label" type="text" maxlength="80" aria-label="' . esc_attr__('Passkey name', 'ay-passkeys') . '" value="' . esc_attr($label) . '" /></td>';
+        echo '<td class="aypk-row-date">' . esc_html($date) . '</td><td>';
+        echo '<button type="button" class="button aypk-rename">' . esc_html__('Rename', 'ay-passkeys') . '</button> ';
+        echo '<button type="button" class="button aypk-remove">' . esc_html__('Remove', 'ay-passkeys') . '</button></td></tr>';
     }
 
     public static function enqueue(string $hook): void
@@ -44,13 +77,17 @@ final class Profile
         if ($hook !== 'profile.php' || !self::enabled() || self::origin() === null || !current_user_can('manage_options')) {
             return;
         }
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.3.1', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.3.2', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
             'success' => __('Test passkey registered. Login protection is still disabled.', 'ay-passkeys'),
             'unsupported' => __('This browser does not support WebAuthn in this context.', 'ay-passkeys'),
             'working' => __('Waiting for passkey confirmation…', 'ay-passkeys'),
+            'manageFailed' => __('Unable to change passkey. Confirm your current password and try again.', 'ay-passkeys'),
+            'renamed' => __('Passkey renamed.', 'ay-passkeys'),
+            'removed' => __('Passkey removed from WordPress.', 'ay-passkeys'),
+            'confirmRemove' => __('Remove this test passkey from WordPress?', 'ay-passkeys'),
         ]);
     }
 
@@ -97,23 +134,28 @@ final class Profile
         return hash_hmac('sha256', $origin . ':' . $id, hex2bin($secret), true);
     }
 
+    private static function confirmPassword(\WP_User $user): void
+    {
+        // Coarse development throttle; production requires atomic rate limits.
+        $limit = 'aypk_dev_attempt_' . $user->ID;
+        $attempts = (int) get_transient($limit);
+        if ($attempts >= 5) {
+            throw new \RuntimeException('Too many attempts');
+        }
+        set_transient($limit, $attempts + 1, 300);
+        $password = self::post('password', 16384);
+        $valid = strlen($password) <= 4096 && wp_check_password($password, $user->user_pass, $user->ID);
+        unset($password);
+        if (!$valid) {
+            throw new \RuntimeException('Password confirmation failed');
+        }
+    }
+
     public static function begin(): void
     {
         try {
             [$origin, $user, $binding, $store] = self::context();
-            // Coarse development throttle; production requires atomic rate limits.
-            $limit = 'aypk_dev_attempt_' . $user->ID;
-            $attempts = (int) get_transient($limit);
-            if ($attempts >= 5) {
-                throw new \RuntimeException('Too many attempts');
-            }
-            set_transient($limit, $attempts + 1, 300);
-            $password = self::post('password', 16384);
-            $valid = strlen($password) <= 4096 && wp_check_password($password, $user->user_pass, $user->ID);
-            unset($password);
-            if (!$valid) {
-                throw new \RuntimeException('Password confirmation failed');
-            }
+            self::confirmPassword($user);
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 if (!$store->install()) {
                     throw new \RuntimeException('Schema installation failed');
@@ -121,7 +163,13 @@ final class Profile
                 update_option('aypk_dev_schema', Storage::VERSION, false);
             }
             $store->purgeExpired();
-            $options = Registration::options($origin, self::handle($user->ID, $origin), $user->user_login, $user->display_name);
+            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $rows = $store->listForUser($user->ID, $rp);
+            if (count($rows) >= 100) {
+                throw new \RuntimeException('Too many credentials');
+            }
+            $exclude = array_map(static fn(array $row): array => ['type' => 'public-key', 'id' => $row['credential_id']], $rows);
+            $options = Registration::options($origin, self::handle($user->ID, $origin), $user->user_login, $user->display_name, $exclude);
             $issued = $store->issue($user->ID, $binding, 'register', $options);
         } catch (\Throwable $e) {
             wp_send_json_error(['message' => __('Unable to begin registration.', 'ay-passkeys')], 400);
@@ -151,6 +199,38 @@ final class Profile
             wp_send_json_error(['message' => __('Registration could not be completed.', 'ay-passkeys')], 400);
             return;
         }
-        wp_send_json_success(['registered' => true]);
+        wp_send_json_success(['registered' => true, 'hash' => hash('sha256', $result['id']), 'label' => $label, 'created' => self::date(time())]);
+    }
+
+    public static function manage(): void
+    {
+        try {
+            [$origin, $user, $binding, $store] = self::context();
+            if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
+                throw new \RuntimeException('Missing schema');
+            }
+            self::confirmPassword($user);
+            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $hash = self::post('hash', 64);
+            $operation = self::post('operation', 16);
+            if ($operation === 'rename') {
+                $label = sanitize_text_field(self::post('label', 400));
+                if (!$store->rename($user->ID, $rp, $hash, $label)) {
+                    throw new \RuntimeException('Rename failed');
+                }
+                $data = ['label' => $label];
+            } elseif ($operation === 'remove') {
+                if (!$store->remove($user->ID, $rp, $hash)) {
+                    throw new \RuntimeException('Removal failed');
+                }
+                $data = ['removed' => true];
+            } else {
+                throw new \InvalidArgumentException('Invalid operation');
+            }
+        } catch (\Throwable $e) {
+            wp_send_json_error(['message' => __('Unable to manage passkey.', 'ay-passkeys')], 400);
+            return;
+        }
+        wp_send_json_success($data);
     }
 }
