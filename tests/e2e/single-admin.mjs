@@ -112,7 +112,8 @@ try{
     await context.clearCookies();
     await login();
     await page.locator('#aypk-login').waitFor();
-    await page.locator('#aypk-verify').click();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.evaluate(()=>window.__aypkRelease());
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     console.log('PASS: restoring plugin folder restores protection and denies password-only session');
     assert.equal(readFileSync(wp+'/wp-config.php','utf8'),config);
