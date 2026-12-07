@@ -7,8 +7,7 @@ final class Policy
 {
     public static function enabled(): bool
     {
-        return defined('AY_PASSKEYS_DEV_ENROLLMENT') && AY_PASSKEYS_DEV_ENROLLMENT === true
-            && in_array(wp_get_environment_type(), ['local','development'], true) && !is_multisite();
+        return !is_multisite();
     }
 
     public static function config(): array
@@ -22,8 +21,15 @@ final class Policy
         if (!self::enabled()) { return false; }
         $roles = self::config()['roles'] ?? [];
         return self::personal($user) || (is_array($roles) && array_intersect($roles, $user->roles) !== [])
-            || (defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
+            || (self::legacyPreview() && defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
                 && AY_PASSKEYS_DEV_LOGIN_USER !== '' && $user->user_login === AY_PASSKEYS_DEV_LOGIN_USER);
+    }
+
+    /** Legacy fixture switch only; normal installations use explicit per-account or role opt-in. */
+    private static function legacyPreview(): bool
+    {
+        return defined('AY_PASSKEYS_DEV_ENROLLMENT') && AY_PASSKEYS_DEV_ENROLLMENT===true
+            && in_array(wp_get_environment_type(),['local','development'],true);
     }
 
     public static function personal(\WP_User $user): bool
@@ -151,8 +157,8 @@ final class Policy
     {
         if (!self::enabled()) { return; }
         $roles = self::config()['roles'] ?? [];
-        echo '<h2>' . esc_html__('Development role policy', 'ay-passkeys') . '</h2>';
-        echo '<p>' . esc_html__('Enable only after every affected user has registered a test passkey. At least one administrator must remain unselected or have a passkey and unused recovery codes. Changing the policy invalidates previous passkey session markers.', 'ay-passkeys') . '</p>';
+        echo '<h2>' . esc_html__('Role policy', 'ay-passkeys') . '</h2>';
+        echo '<p>' . esc_html__('Optional: require passkeys for selected roles. Enroll affected users first and retain recovery codes for administrator access. All administrators may be protected. Changing the policy invalidates previous sessions.', 'ay-passkeys') . '</p>';
         $status = isset($_GET['aypk_policy']) && is_string($_GET['aypk_policy']) ? sanitize_key(wp_unslash($_GET['aypk_policy'])) : '';
         if ($status !== '') {
             echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
@@ -176,7 +182,7 @@ final class Policy
         }
         echo '</fieldset><p><label>' . esc_html__('Confirm current password', 'ay-passkeys') .
             ' <input name="confirm_password" type="password" autocomplete="current-password" required maxlength="4096" /></label></p>';
-        submit_button(__('Save development policy', 'ay-passkeys'));
+        submit_button(__('Save role policy', 'ay-passkeys'));
         echo '<p id="aypk-policy-stepup-status" role="status" aria-live="polite"></p>';
         echo '</form>';
     }
@@ -195,7 +201,7 @@ final class Policy
             $users=get_users(['number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
             foreach ($users as $admin) {
                 if ($admin->ID===$excluded || !user_can($admin,'manage_options')) { continue; }
-                $named=defined('AY_PASSKEYS_DEV_LOGIN_USER') && AY_PASSKEYS_DEV_LOGIN_USER===$admin->user_login;
+                $named=self::personal($admin) || (self::legacyPreview() && defined('AY_PASSKEYS_DEV_LOGIN_USER') && AY_PASSKEYS_DEV_LOGIN_USER===$admin->user_login);
                 if (!$named && !array_intersect($roles,$admin->roles)) { return; }
                 if ($store->listForUser($admin->ID,$rp) && Recovery::remaining($admin->ID)>0) { return; }
             }

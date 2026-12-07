@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: AY Passkeys
- * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.7.1
+ * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
+ * Version: 0.7.2
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -91,11 +91,11 @@ function render_settings(): void
     ];
     echo '<div class="wrap"><h1>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h1>';
     echo '<div class="notice notice-warning inline"><p>' .
-        esc_html__('Development preview. Experimental login is limited to explicitly configured development users and roles. No production enforcement.', 'ay-passkeys') .
+        esc_html__('Preview release: test on a separate HTTPS WordPress installation before using on a live site. Protection starts only after explicit activation.', 'ay-passkeys') .
         '</p></div>';
     echo '<h2>'.esc_html__('My account','ay-passkeys').'</h2>';
     echo '<p>'.esc_html(Policy::target(wp_get_current_user())?__('Passkey protection is active.','ay-passkeys'):__('Passkey protection is not active. Register your passkey and activate protection for your own account.','ay-passkeys')).'</p>';
-    echo '<p><a class="button button-primary" href="'.esc_url(admin_url('profile.php')).'">'.esc_html__('Manage my passkeys','ay-passkeys').'</a></p>';
+    echo '<p><a class="button button-primary" href="'.esc_url(admin_url('profile.php').'#aypk-enrollment').'">'.esc_html__('Manage my passkeys','ay-passkeys').'</a></p>';
     echo '<details><summary>'.esc_html__('Technical diagnostics','ay-passkeys').'</summary>';
     echo '<h2>' . esc_html__('Environment checks', 'ay-passkeys') . '</h2>';
     echo '<table class="widefat striped"><tbody>';

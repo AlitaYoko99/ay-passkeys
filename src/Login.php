@@ -22,7 +22,7 @@ final class Login
         if (!Profile::enabled() || $origin === null || $origin !== Environment::origin(admin_url())
             || $origin !== Environment::origin(site_url('wp-login.php', 'login_post')) || !is_ssl()
             || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) {
-            throw new \RuntimeException('Development login unavailable');
+            throw new \RuntimeException('Passkey login unavailable');
         }
         require_once dirname(__DIR__) . '/vendor/autoload.php';
         return $origin;
@@ -85,7 +85,7 @@ final class Login
     public static function enqueue(): void
     {
         if (self::$pending === null) { return; }
-        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.6.0', true);
+        wp_enqueue_script('aypk-login', plugins_url('assets/login.js', dirname(__DIR__) . '/ay-passkeys.php'), [], '0.7.2', true);
         wp_localize_script('aypk-login','aypkLoginText',[
             'failed'=>__('Verification failed or was cancelled. Start again with your password.', 'ay-passkeys'),
             'working'=>__('Confirm your passkey…', 'ay-passkeys'),

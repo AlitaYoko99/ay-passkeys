@@ -124,7 +124,7 @@ final class StepUp
         if (!in_array($hook,['profile.php','settings_page_ay-passkeys'],true)||!Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (Policy::target($user)?Policy::method($user,wp_get_session_token())!=='passkey':!current_user_can('manage_options')) { return; }
-        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.6.4',true);
+        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.7.2',true);
         wp_localize_script('aypk-stepup','aypkStepUpConfig',[
             'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('aypk_stepup'),
             'failed'=>__('Additional passkey verification failed. No change was made.','ay-passkeys'),

@@ -129,7 +129,7 @@ final class Recovery
     {
         if (!Profile::enabled() || $user->ID!==get_current_user_id() || !Policy::target($user)
             || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        echo '<h2>'.esc_html__('Recovery codes (development preview)','ay-passkeys').'</h2>';
+        echo '<h2>'.esc_html__('Recovery codes','ay-passkeys').'</h2>';
         try { $count=self::remaining($user->ID); } catch (\Throwable $e) { return; }
         echo '<p>'.esc_html(sprintf(__('Unused codes: %d','ay-passkeys'),$count)).'</p>';
         echo '<p>'.esc_html__('Generate ten new one-time codes. Previous codes become invalid. Save the new codes offline; they are shown only once.','ay-passkeys').'</p>';
@@ -145,7 +145,7 @@ final class Recovery
         if ($hook!=='profile.php' || !Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (!Policy::target($user) || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
-        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.6.3',true);
+        wp_enqueue_script('aypk-recovery',plugins_url('assets/recovery.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.2',true);
         wp_localize_script('aypk-recovery','aypkRecovery',[
             'url'=>admin_url('admin-ajax.php'),
             'confirm'=>__('Replace all existing recovery codes?','ay-passkeys'),
@@ -184,7 +184,7 @@ final class Recovery
         if (!Policy::enabled() || !current_user_can('manage_options') || !self::ready()) { return; }
         global $wpdb;
         $rows=$wpdb->get_results($wpdb->prepare('SELECT user_id,event,occurred_at FROM %i WHERE occurred_at >= %d ORDER BY id DESC LIMIT 100',self::auditTable(),time()-30*DAY_IN_SECONDS),ARRAY_A);
-        echo '<h2>'.esc_html__('Security events (development preview)','ay-passkeys').'</h2>';
+        echo '<h2>'.esc_html__('Security events','ay-passkeys').'</h2>';
         echo '<p>'.esc_html__('Latest 100 recorded events within 30 days. Best-effort log; not a tamper-proof audit trail.','ay-passkeys').'</p>';
         echo '<table class="widefat striped"><thead><tr><th>'.esc_html__('Date','ay-passkeys').'</th><th>'.esc_html__('User ID','ay-passkeys').'</th><th>'.esc_html__('Event','ay-passkeys').'</th></tr></thead><tbody>';
         foreach (is_array($rows)?$rows:[] as $row) {
@@ -197,7 +197,7 @@ final class Recovery
     public static function cli(array $args,array $assoc): void
     {
         if (PHP_SAPI!=='cli' || !defined('WP_CLI') || !WP_CLI || !Profile::enabled() || count($args)!==1
-            || !ctype_digit($args[0]) || (int)$args[0]<1) { \WP_CLI::error('Use on an isolated enabled development site: wp ay-passkeys recovery <user-id>'); }
+            || !ctype_digit($args[0]) || (int)$args[0]<1) { \WP_CLI::error('Usage: wp ay-passkeys recovery <user-id>'); }
         $user=get_user_by('id',(int)$args[0]);
         if (!$user instanceof \WP_User) { \WP_CLI::error('User must exist.'); }
         \WP_CLI::confirm('Replace all recovery codes for this account?',$assoc);

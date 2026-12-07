@@ -92,7 +92,7 @@ final class Onboarding
     public static function enqueue(string $hook): void
     {
         if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('manage_options')||Policy::target(wp_get_current_user())) {return;}
-        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.1',true);
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup'],'0.7.2',true);
         wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup could not be completed. Check your password and passkey, then try again.','ay-passkeys')]);
     }
 }

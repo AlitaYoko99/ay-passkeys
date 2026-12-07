@@ -68,4 +68,31 @@ try{
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     console.log('PASS: sole administrator can sign in with backup code');
     execFileSync('php',['tests/e2e/single-admin-state.php',process.env.AYPK_FIXTURE+'/wordpress'],{stdio:'inherit'});
+    // Local server operator break-glass: temporarily rename plugin folder, not a web endpoint.
+    const {renameSync,readFileSync}=await import('node:fs');
+    const wp=process.env.AYPK_FIXTURE+'/wordpress';
+    const config=readFileSync(wp+'/wp-config.php','utf8');
+    assert.ok(!config.includes('AY_PASSKEYS_DEV_'));
+    assert.ok(!config.includes('WP_ENVIRONMENT_TYPE'));
+    const folder=wp+'/wp-content/plugins/ay-passkeys';
+    await page.goto('about:blank');
+    await context.clearCookies();
+    renameSync(folder,folder+'-disabled');
+    try {
+        await login();
+        await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+        assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),200);
+        console.log('PASS: server-side folder rename restores ordinary WordPress login');
+    } finally {
+        renameSync(folder+'-disabled',folder);
+    }
+    assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),302);
+    await context.clearCookies();
+    await login();
+    await page.locator('#aypk-login').waitFor();
+    await page.locator('#aypk-verify').click();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    console.log('PASS: restoring plugin folder restores protection and denies password-only session');
+    assert.equal(readFileSync(wp+'/wp-config.php','utf8'),config);
+    console.log('PASS: entire workflow without modifying wp-config.php');
 }finally{await browser.close();}

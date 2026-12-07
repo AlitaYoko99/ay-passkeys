@@ -8,9 +8,8 @@ final class Profile
 {
     public static function enabled(): bool
     {
-        return defined('AY_PASSKEYS_DEV_ENROLLMENT') && AY_PASSKEYS_DEV_ENROLLMENT === true
-            && in_array(wp_get_environment_type(), ['local', 'development'], true)
-            && !is_multisite() && is_readable(dirname(__DIR__) . '/vendor/autoload.php');
+        return Policy::enabled() && PHP_VERSION_ID>=80200 && extension_loaded('openssl')
+            && extension_loaded('json') && is_readable(dirname(__DIR__) . '/vendor/autoload.php');
     }
 
     private static function origin(): ?string
@@ -24,9 +23,9 @@ final class Profile
         if ($user->ID !== get_current_user_id() || !current_user_can('read')) {
             return;
         }
-        echo '<h2>' . esc_html__('AY Passkeys (development preview)', 'ay-passkeys') . '</h2>';
+        echo '<h2>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h2>';
         if (!self::enabled() || self::origin() === null) {
-            echo '<p>' . esc_html__('Enrollment is disabled. An isolated HTTPS development installation with Composer dependencies and explicit opt-in is required.', 'ay-passkeys') . '</p>';
+            echo '<p>' . esc_html__('Passkey setup is unavailable. Use HTTPS with a DNS hostname on a supported single-site WordPress installation and check the plugin package.', 'ay-passkeys') . '</p>';
             return;
         }
         $replacement = Login::target($user) && Policy::method($user,wp_get_session_token())==='recovery';
@@ -90,7 +89,7 @@ final class Profile
         $user=wp_get_current_user();
         $method=Policy::method($user,wp_get_session_token());
         $step=Login::target($user) && $method==='passkey';
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.6.4', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.7.2', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
