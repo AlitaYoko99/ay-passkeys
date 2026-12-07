@@ -130,3 +130,9 @@ jobs:
         run: npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
       - name: Single administrator first-run and recovery
         run: node tests/e2e/single-admin.mjs
+      - name: Print single-admin fixture errors on failure
+        if: failure()
+        run: |
+          if test -n "${AYPK_FIXTURE:-}"; then
+            tail -n 60 "$AYPK_FIXTURE/php.log" "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true
+          fi

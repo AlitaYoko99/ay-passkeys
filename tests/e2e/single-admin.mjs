@@ -7,9 +7,11 @@ const origin=process.env.AYPK_ORIGIN,password=process.env.AYPK_TEST_PASSWORD;
 const browser=await chromium.launch({executablePath:'/usr/bin/google-chrome',headless:true,args:['--no-proxy-server','--ignore-certificate-errors']});
 try{
     const context=await browser.newContext({ignoreHTTPSErrors:true});
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
     const page=await context.newPage();
     page.setDefaultTimeout(20000);
-    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+    page.on('pageerror',e=>console.log('Browser exception: '+e.name));
+    page.on('response',r=>{if(r.url().endsWith('/wp-admin/admin-ajax.php'))console.log('AJAX HTTP '+r.status()+' '+new URLSearchParams(r.request().postData()||'').get('action'));});
     const login=async()=>{
         await page.goto(origin+'/wp-login.php');
         await page.locator('#user_login').fill('aypk-admin');
@@ -20,14 +22,17 @@ try{
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     await page.goto(origin+'/wp-admin/options-general.php?page=ay-passkeys');
     await page.getByRole('link',{name:'Manage my passkeys'}).click();
+    await page.waitForLoadState('load');
     await page.locator('#aypk-enrollment').waitFor();
+    await page.waitForFunction(()=>window.aypkEnrollment && window.aypkStepUp);
     const cdp=await context.newCDPSession(page);
     await cdp.send('WebAuthn.enable');
     await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
     await page.locator('#aypk-password').fill(password);
     await page.locator('#aypk-label').fill('My passkey');
     await page.locator('#aypk-register').click();
-    await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Passkey registered'));
+    await page.waitForFunction(()=>{const s=document.querySelector('#aypk-result').textContent;return s.includes('Passkey registered')||s.includes('Registration failed');});
+    assert.match(await page.locator('#aypk-result').textContent(),/Passkey registered/);
     console.log('PASS: single administrator can register directly from settings link');
     const root=page.locator('#aypk-personal');
     const nonce=await root.getAttribute('data-nonce');
