@@ -27,7 +27,7 @@ jobs:
           else
             composer update --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
           fi
-          composer validate --strict
+          composer validate --strict --no-check-all # Intentional exact library pin; audit remains mandatory
           composer audit --locked
       - name: Preserve audited lock candidate
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
