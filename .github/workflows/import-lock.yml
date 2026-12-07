@@ -1,0 +1,34 @@
+name: Import previously audited lockfile (one-time)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-lock.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify audited artifact and commit lockfile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/AlitaYoko99/ay-passkeys/actions/artifacts/16040699904/zip > "$RUNNER_TEMP/lock.zip"
+          echo "c0b5a1e0d497c931dc5527edc8ba17761a38a583ca8c2341cab1aa2cfdd991ff  $RUNNER_TEMP/lock.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/lock.zip" composer.lock > "$RUNNER_TEMP/composer.lock"
+          echo "97eb29f6d46a8426b1a84ae42d39883245acebdbd89642ffeee1e141ded3bd80  $RUNNER_TEMP/composer.lock" | sha256sum -c -
+          gh auth setup-git
+          git clone --branch main --single-branch https://github.com/AlitaYoko99/ay-passkeys.git repo
+          cd repo
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e composer.lock
+          cp "$RUNNER_TEMP/composer.lock" composer.lock
+          git rm .github/workflows/import-lock.yml
+          git add composer.lock
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Commit audited Composer lockfile and remove one-time importer'
+          git push origin HEAD:main
