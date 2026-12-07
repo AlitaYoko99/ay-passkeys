@@ -325,6 +325,12 @@ try {
     page.once('dialog',dialog=>dialog.accept());
     await page.locator('#aypk-generate-codes').click();
     await page.locator('#aypk-recovery-codes').waitFor();
+    const previousCodes=(await page.locator('#aypk-recovery-codes').textContent()).trim().split('\n');
+    assert.equal(previousCodes.length,10);
+    await page.locator('#aypk-recovery-password').fill(password);
+    page.once('dialog',dialog=>dialog.accept());
+    await page.locator('#aypk-generate-codes').click();
+    await page.waitForFunction(old=>document.querySelector('#aypk-recovery-codes').textContent.length>0 && !document.querySelector('#aypk-recovery-codes').textContent.includes(old),previousCodes[0]);
     const codes=(await page.locator('#aypk-recovery-codes').textContent()).trim().split('\n');
     assert.equal(codes.length,10);
     assert.equal(new Set(codes).size,10);
@@ -332,22 +338,43 @@ try {
     await page.reload();
     assert.equal(await page.locator('#aypk-recovery-codes').textContent(),'');
     pass('ten unique recovery codes generated in verified session and not redisplayed');
+    assert.equal(execFileSync('php',['tests/e2e/recovery-fixture.php',process.env.AYPK_FIXTURE+'/wordpress','stored'],{input:JSON.stringify(codes),encoding:'utf8'}).trim(),'hashed');
+    pass('recovery storage contains only expected HMAC digests');
     await page.goto('about:blank');
     await context.clearCookies();
     await beginRoleLogin();
-    await page.locator('#aypk-recovery-code').fill('00000000-00000000-00000000-00000000');
+    await page.locator('#aypk-recovery-code').fill(previousCodes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForFunction(()=>document.querySelector('#aypk-login-status')?.textContent.includes('Verification failed'));
     await noSession();
-    pass('incorrect recovery code cannot create session');
+    pass('superseded recovery batch cannot create session');
+    // Simulate an account without a remaining server-side credential in this disposable fixture.
+    const recoveryFixture = operation=>execFileSync('php',['tests/e2e/recovery-fixture.php',process.env.AYPK_FIXTURE+'/wordpress',operation],{encoding:'utf8'}).trim();
+    assert.equal(recoveryFixture('remove-test-credential'),'removed');
     await beginRoleLogin();
+    assert.equal(await page.locator('#aypk-verify').count(),0);
     await page.locator('#aypk-recovery-code').fill(codes[0]);
     await page.locator('#aypk-use-recovery').click();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    assert.equal(recoveryFixture('session'),'short');
     await page.goto(origin+'/wp-admin/profile.php');
     assert.equal(await page.locator('#aypk-recovery').count(),0);
     await page.locator('#aypk-enrollment').waitFor();
-    pass('password plus recovery code opens replacement enrollment, cannot generate more codes');
+    pass('password plus recovery code works without a stored passkey, session expires within 15 minutes');
+    const recoveryNonce=await page.locator('#aypk-enrollment').getAttribute('data-nonce');
+    const blockedManage=await post('aypk_manage',{operation:'remove',hash:'0'.repeat(64),password},recoveryNonce);
+    assert.equal(blockedManage.status(),400);
+    pass('recovery session cannot generate more codes or remove protected credentials through plugin UI');
+    await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:secondAuthenticator.authenticatorId});
+    const replacementAuthenticator=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{
+        protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true
+    }});
+    execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
+    await page.locator('#aypk-password').fill(password);
+    await page.locator('#aypk-label').fill('Virtual test passkey');
+    await page.locator('#aypk-register').click();
+    await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Replacement passkey registered'));
+    pass('actual replacement credential enrolled during recovery session');
     await page.goto('about:blank');
     await context.clearCookies();
     await beginRoleLogin();
@@ -356,7 +383,7 @@ try {
     await page.waitForFunction(()=>document.querySelector('#aypk-login-status')?.textContent.includes('Verification failed'));
     await noSession();
     pass('used recovery code rejected on fresh password challenge');
-    // Finish with a normal passkey login and keep the original credential for database checks.
+    // Finish with a normal passkey login using the replacement authenticator.
     await beginRoleLogin();
     await page.locator('#aypk-verify').click();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
@@ -366,7 +393,7 @@ try {
     pass('security log records recovery event without plaintext code');
     await api.close();
     await policyContext.close();
-    await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:secondAuthenticator.authenticatorId});
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', {authenticatorId:replacementAuthenticator.authenticatorId});
     await context.close();
     console.log(count + ' browser integration checks passed.');
 } finally {

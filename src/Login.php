@@ -104,6 +104,7 @@ final class Login
         nocache_headers();
         $user = null;
         $method = 'passkey';
+        $consumed = false;
         try {
             $origin = self::origin();
             $id = self::post('user', 20);
@@ -121,6 +122,7 @@ final class Login
             $options = $store->consume($user->ID, self::binding($user,$secret), 'authenticate', self::post('token', 100));
             self::cookie('', time()-3600);
             if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
+            $consumed = true;
             $rp = (string) parse_url($origin, PHP_URL_HOST);
             $mode = $_POST['method'] ?? 'passkey';
             if ($mode === 'recovery') {
@@ -142,7 +144,7 @@ final class Login
             Policy::issueSession($fresh,$method);
             Recovery::log($fresh->ID,$method==='recovery'?'recovery_login':'passkey_login');
         } catch (\Throwable $e) {
-            if ($user instanceof \WP_User) { Recovery::log($user->ID,$method==='recovery'?'recovery_rejected':'login_rejected'); }
+            if ($consumed && $user instanceof \WP_User) { Recovery::log($user->ID,$method==='recovery'?'recovery_rejected':'login_rejected'); }
             wp_send_json_error(['message'=>__('Passkey verification failed.', 'ay-passkeys')],400);
             return;
         }

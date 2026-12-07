@@ -2,7 +2,7 @@
 Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Requires PHP: 8.2
-Stable tag: 0.6.0
+Stable tag: 0.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,6 +12,9 @@ Development foundation for passkey-based WordPress security. No authentication p
 This preview exposes preliminary environment diagnostics under Settings > AY Passkeys. Enrollment is available only on an explicitly enabled isolated development site. It does not alter login or enforce authentication. Do not rely on it for security. Not submitted to WordPress.org.
 
 == Changelog ==
+= 0.6.1 =
+* Verify full loss and replacement workflow, code rotation, exact stored hashes, and concurrent recovery consumption.
+
 = 0.6.0 =
 * Development-only one-time recovery codes, short recovery sessions, replacement enrollment, local CLI generation and security event log.
 

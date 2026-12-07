@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Development foundation for passkey-based administrator security. Experimental two-step authentication on explicitly enabled development sites.
- * Version: 0.6.0
+ * Version: 0.6.1
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later

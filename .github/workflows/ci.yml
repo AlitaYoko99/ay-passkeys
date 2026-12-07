@@ -62,6 +62,8 @@ jobs:
         run: php tests/e2e/database.php "$AYPK_FIXTURE/wordpress"
       - name: Concurrent challenge consumption on MySQL
         run: php tests/e2e/race.php "$AYPK_FIXTURE/wordpress"
+      - name: Concurrent recovery consumption on MySQL
+        run: php tests/e2e/recovery-race.php "$AYPK_FIXTURE/wordpress"
       - name: Print fixture errors on failure
         if: failure()
         run: |

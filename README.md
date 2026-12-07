@@ -1,6 +1,6 @@
 # AY Passkeys
 
-Development preview v0.6.0. **No login protection is active.** See [architecture](docs/architecture.md).
+Development preview v0.6.1. **No login protection is active.** See [architecture](docs/architecture.md).
 
 ## Isolated development enrollment
 Do not install on a production site. On a disposable, non-multisite WordPress HTTPS test installation with a DNS hostname, run Composer install from the plugin directory using the committed lockfile. Set WP_ENVIRONMENT_TYPE to development or local and explicitly define AY_PASSKEYS_DEV_ENROLLMENT as true in wp-config.php. Only an administrator's own profile exposes the test enrollment. Confirm the current password, enter a name, and register a test passkey. Unscoped vendor dependencies must not be used alongside other plugins; namespace isolation is required before release. Test registrations are not yet suitable for later production enforcement.
