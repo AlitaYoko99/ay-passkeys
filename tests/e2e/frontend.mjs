@@ -52,7 +52,7 @@ try {
  // Entire credential lifecycle is now via the frontend API, not WordPress profile or direct DB activation.
  const cdp=await context.newCDPSession(page);
  await cdp.send('WebAuthn.enable');
- await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ const originalDevice=await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
  const call=(name,arg)=>page.evaluate(async ({name,arg})=>window.AYPasskeys[name](arg),{name,arg});
  const nonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
  const manage=(action,data={})=>context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action,...data},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':nonce}});
@@ -149,5 +149,29 @@ try {
  assert.equal(await page.locator('#key-list').isVisible(),false);
  assert.equal(await page.locator('#rotation-panel').isVisible(),false);
  console.log('PASS: recovery session cannot list keys or rotate backup codes; UI offers replacement only');
+ // Simulate loss of original device; register a new authenticator during recovery.
+ await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId:originalDevice.authenticatorId});
+ await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
+ assert.equal(fixture('reset-budget'),'reset');
+ await operate(page.locator('#add-key'),'Replacement device');
+ await page.waitForFunction(()=>document.getElementById('account-message').textContent==='Passkey registered.');
+ assert.equal((await call('account')).passkeyCount,2);
+ assert.equal(await page.locator('#key-list').isVisible(),false);
+ console.log('PASS: recovery replacement registered through actual theme UI');
+ await page.goto('about:blank');await context.clearCookies();await visit();await submit();
+ await page.waitForFunction(()=>window.frontendAuto===true);
+ await page.evaluate(()=>window.releaseFrontend());
+ await page.locator('#signed-in').waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('#key-list li').length===2);
+ const oldRow=page.locator('#key-list li[data-hash="'+registered.hash+'"]');
+ await operate(oldRow.locator('[data-action=remove]'));
+ await page.locator('#custom-login').waitFor();
+ await submit();await page.waitForFunction(()=>window.frontendAuto===true);
+ await page.evaluate(()=>window.releaseFrontend());
+ await page.locator('#signed-in').waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('#key-list li').length===1);
+ assert.equal(await page.locator('#key-list li strong').textContent(),'Replacement device');
+ assert.equal(await page.locator('#key-list [data-action=remove]').isDisabled(),true);
+ console.log('PASS: original lost key revoked with remaining device; reauthentication and last-key UI guard verified');
 
 } finally {await browser.close();}
