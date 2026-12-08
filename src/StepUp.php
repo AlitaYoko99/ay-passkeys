@@ -11,7 +11,7 @@ final class StepUp
         $session=wp_get_session_token();
         $origin=Environment::origin(site_url());
         $bootstrap=$action==='personal_setup' && !Policy::target($user)
-            && user_can($user,$frontend?'read':'manage_options') && strlen($session)>=32
+            && user_can($user,'read') && strlen($session)>=32
             && (int)wp_validate_auth_cookie('','logged_in')===$user->ID;
         if (!Profile::enabled() || !$user->exists() || ($frontend && !Frontend::authenticated())
             || (!$bootstrap && (!Policy::target($user) || Policy::method($user,$session)!=='passkey'))
@@ -82,7 +82,7 @@ final class StepUp
             [$user,$session,$origin,$store]=self::context($action,$frontend);
             $payload=match($action) {
                 'recovery_rotate'=>[],
-                'personal_setup'=>!Policy::target($user)&&current_user_can($frontend?'read':'manage_options')?[]:throw new \RuntimeException('Not authorized'),
+                'personal_setup'=>!Policy::target($user)&&current_user_can('read')?[]:throw new \RuntimeException('Not authorized'),
                 'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action,$fields),
                 'policy_save'=>!$frontend&&current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
@@ -130,7 +130,7 @@ final class StepUp
     {
         if (!in_array($hook,['profile.php','settings_page_ay-passkeys'],true)||!Profile::enabled()) { return; }
         $user=wp_get_current_user();
-        if (Policy::target($user)?Policy::method($user,wp_get_session_token())!=='passkey':!current_user_can('manage_options')) { return; }
+        if (Policy::target($user)?Policy::method($user,wp_get_session_token())!=='passkey':!current_user_can('read')) { return; }
         wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.4',true);
         wp_localize_script('aypk-stepup','aypkStepUpConfig',[
             'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('aypk_stepup'),

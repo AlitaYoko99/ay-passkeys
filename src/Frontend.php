@@ -153,7 +153,7 @@ final class Frontend
     public static function enqueue(): void
     {
         if (!self::enabled()) { return; }
-        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.2',true);
+        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.5',true);
         wp_localize_script('aypk-frontend','aypkFrontendConfig',[
             'begin'=>rest_url('ay-passkeys/v1/login/begin'),
             'finish'=>rest_url('ay-passkeys/v1/login/finish'),

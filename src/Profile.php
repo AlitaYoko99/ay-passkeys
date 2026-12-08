@@ -35,7 +35,7 @@ final class Profile
             return;
         }
         echo '<div class="aypk-profile-state" role="status"><span class="aypk-state-dot'.($protected?' is-active':'').'"></span><strong>'.esc_html($protected?__('Passkey protection active','ay-passkeys'):__('Passkey protection not active','ay-passkeys')).'</strong></div>';
-        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a passkey. Protection is activated separately below.', 'ay-passkeys'))) . '</p>';
+        echo '<p>' . esc_html($replacement ? __('Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.', 'ay-passkeys') : ($protected ? __('Confirm your password and a current passkey before adding or changing credentials. The last passkey cannot be removed.', 'ay-passkeys') : __('Register a passkey, save your backup codes and activate it.', 'ay-passkeys'))) . '</p>';
         echo '<div class="aypk-card" id="aypk-enrollment" data-nonce="' . esc_attr(wp_create_nonce('aypk_enroll')) . '" data-stepup="' . ($protected && !$replacement ? '1' : '0') . '">';
         echo '<h3>'.esc_html($replacement?__('Register replacement passkey','ay-passkeys'):__('Add a passkey','ay-passkeys')).'</h3>';
         echo '<p><label for="aypk-password">' . esc_html__('Confirm current password', 'ay-passkeys') . '</label> ';
@@ -93,7 +93,7 @@ final class Profile
         $user=wp_get_current_user();
         $method=Policy::method($user,wp_get_session_token());
         $step=Login::target($user) && $method==='passkey';
-        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.7.4', true);
+        wp_enqueue_script('aypk-enrollment', plugins_url('assets/enrollment.js', dirname(__DIR__) . '/ay-passkeys.php'), $step?['aypk-stepup']:[], '0.8.5', true);
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
@@ -191,7 +191,9 @@ final class Profile
             }
             $exclude = array_map(static fn(array $row): array => ['type' => 'public-key', 'id' => $row['credential_id']], $rows);
             $options = Registration::options($origin, self::handle($user->ID, $origin), $user->user_login, $user->display_name, $exclude);
+            $options['aypk_setup']=!Login::target($user) && !$rows && (($fields['setup']??'')==='1');
             $issued = $store->issue($user->ID, $binding, 'register', $options);
+            unset($issued['options']['aypk_setup']);
         } catch (\Throwable $e) {
             return new \WP_Error('aypk_begin_failed',__('Unable to begin registration.','ay-passkeys'),['status'=>400]);
         }
@@ -217,25 +219,33 @@ final class Profile
             if ($options === null || !hash_equals(Storage::encode(self::handle($user->ID, $origin)), $options['user']['id'] ?? '')) {
                 throw new \RuntimeException('Invalid or expired registration');
             }
+            $autoSetup=($options['aypk_setup']??false)===true;
+            unset($options['aypk_setup']);
             $result = Registration::verify($origin, $options, self::post($fields,'credential', 262144));
             $label = sanitize_text_field(self::post($fields,'label', 400));
             if ($label === '' || strlen($label) > 100) {
                 $label = 'Passkey';
             }
-            $store->locked($user->ID,static function() use ($user,$store,$result,$options,$label,$binding): void {
+            $setup=$store->locked($user->ID,static function() use ($user,$store,$result,$options,$label,$binding,$autoSetup): array {
                 $fresh=get_user_by('id',$user->ID);
                 if (!$fresh instanceof \WP_User || !hash_equals($binding,Policy::flowBinding($fresh,wp_get_session_token()))
                     || (Policy::target($fresh) && !Policy::verified($fresh,wp_get_session_token()))
                     || count($store->listForUser($fresh->ID,$options['rp']['id']))>=100) {
                     throw new \RuntimeException('Registration context changed');
                 }
+                $first=!$store->listForUser($fresh->ID,$options['rp']['id']);
                 $store->insertVerified($fresh->ID,$result['id'],$options['rp']['id'],$result['record'],$label);
+                if ($autoSetup && $first && !Policy::target($fresh)) {
+                    try { return ['setup'=>Onboarding::afterEnrollment($fresh,wp_get_session_token(),$store,hash('sha256',$result['id']))]; }
+                    catch (\Throwable $e) { return ['setupError'=>__('Passkey registered, but backup code setup failed. Continue setup below.','ay-passkeys')]; }
+                }
+                return [];
             });
             if (Login::target($user)) { Recovery::log($user->ID,Policy::method($user,wp_get_session_token())==='recovery'?'replacement_enrolled':'credential_added'); }
         } catch (\Throwable $e) {
             return new \WP_Error('aypk_finish_failed',__('Registration could not be completed.','ay-passkeys'),['status'=>400]);
         }
-        return ['registered' => true, 'hash' => hash('sha256', $result['id']), 'label' => $label, 'created' => self::date(time())];
+        return ['registered' => true, 'hash' => hash('sha256', $result['id']), 'label' => $label, 'created' => self::date(time()), ...$setup];
     }
 
     public static function manage(): void

@@ -61,7 +61,7 @@
         status.textContent = cfg.working;
         try {
             const proof = root.dataset.stepup==='1' ? await window.aypkStepUp('credential_add') : {};
-            const pending = post('aypk_enroll_begin', {password: password.value,...proof});
+            const pending = post('aypk_enroll_begin', {password: password.value,setup:'1',...proof});
             password.value = '';
             const issued = await pending;
             const publicKey = issued.options;
@@ -82,8 +82,9 @@
             };
             const registered = await post('aypk_enroll_finish', {token: issued.token, credential: JSON.stringify(payload), label: label.value});
             appendRow(registered);
-            status.textContent = cfg.success;
+            status.textContent = registered.setupError||cfg.success;
             label.value = '';
+            if(registered.setup)document.dispatchEvent(new CustomEvent('aypk:setup-ready',{detail:registered.setup}));
         } catch (_) {
             status.textContent = cfg.failed;
         } finally {

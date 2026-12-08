@@ -56,9 +56,9 @@
         const state=await account();
         return state.protected&&state.method==='passkey'?stepup(operation,fields,signal):{};
     };
-    const registerPasskey=async({password,label='Passkey',signal})=>{
+    const registerPasskey=async({password,label='Passkey',signal,setup=false})=>{
         const verified=await proof('credential_add',{},signal);
-        const issued=await manage('enroll_begin',{password,...verified});
+        const issued=await manage('enroll_begin',{password,setup:setup?'1':'0',...verified});
         const options=issued.options;
         const publicKey={...options,challenge:decode(options.challenge),user:{...options.user,id:decode(options.user.id)},
             excludeCredentials:options.excludeCredentials.map(c=>({...c,id:decode(c.id)}))};

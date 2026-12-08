@@ -10,7 +10,7 @@ final class Onboarding
         $user=wp_get_current_user();
         $session=wp_get_session_token();
         $origin=Environment::origin(site_url());
-        if (!Profile::enabled() || !current_user_can($frontend?'read':'manage_options') || Policy::target($user)
+        if (!Profile::enabled() || !current_user_can('read') || Policy::target($user)
             || !$user->exists() || strlen($session)<32 || (int)wp_validate_auth_cookie('','logged_in')!==$user->ID
             || !is_ssl() || $origin===null || $origin!==Environment::origin(admin_url())
             || ($_SERVER['REQUEST_METHOD']??'')!=='POST' || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
@@ -27,6 +27,22 @@ final class Onboarding
         $value=$fields[$key]??null;
         if (!is_string($value)||strlen($value)>$max) { throw new \InvalidArgumentException('Invalid field'); }
         return $value;
+    }
+
+    /** Internal, only after verified password-authorized registration under the user lock. */
+    public static function afterEnrollment(\WP_User $user,string $session,Storage $store,string $hash): array
+    {
+        if (Policy::target($user) || !user_can($user,'read')
+            || (int)wp_validate_auth_cookie('','logged_in')!==$user->ID || strlen($session)<32) {
+            throw new \RuntimeException('Setup context changed');
+        }
+        $codes=Recovery::generate($user->ID);
+        $store->revokeChallenges($user->ID);
+        $issued=$store->issue($user->ID,Policy::flowBinding($user,$session),'stepup',[
+            'personal_activation'=>true,'recovery_digest'=>Recovery::fingerprint($user->ID),'credential_hash'=>$hash,
+        ]);
+        Recovery::log($user->ID,'codes_generated');
+        return ['codes'=>$codes,'token'=>$issued['token']];
     }
 
     public static function prepare(): void
@@ -100,10 +116,12 @@ final class Onboarding
             $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token,&$stage):void {
                 $stage='token';
                 $options=$store->consume($user->ID,Policy::flowBinding($user,$session),'stepup',$token);
+                $rows=$store->listForUser($user->ID,(string)parse_url($origin,PHP_URL_HOST));
                 if (($options['personal_activation']??false)!==true
                     || !hash_equals((string)($options['recovery_digest']??''),Recovery::fingerprint($user->ID))
                     || Recovery::remaining($user->ID)!==10
-                    || !$store->listForUser($user->ID,(string)parse_url($origin,PHP_URL_HOST))
+                    || !$rows
+                    || (isset($options['credential_hash']) && !in_array($options['credential_hash'],array_column($rows,'credential_hash'),true))
                     || Policy::target($user)) { throw new \RuntimeException('Setup expired or changed'); }
                 $stage='write';
                 if (!update_user_meta($user->ID,'aypk_personal_protection','1')) { throw new \RuntimeException('Activation failed'); }
@@ -129,25 +147,25 @@ final class Onboarding
 
     public static function render(\WP_User $user): void
     {
-        if (!Profile::enabled() || $user->ID!==get_current_user_id() || !current_user_can('manage_options') || Policy::target($user)) { return; }
+        if (!Profile::enabled() || $user->ID!==get_current_user_id() || !current_user_can('read') || Policy::target($user)) { return; }
         echo '<div class="aypk-card" id="aypk-personal" data-nonce="'.esc_attr(wp_create_nonce('aypk_personal')).'">';
-        echo '<h3>'.esc_html__('Activate passkey protection','ay-passkeys').'</h3>';
+        echo '<h3>'.esc_html__('Finish passkey setup','ay-passkeys').'</h3>';
         echo '<p id="aypk-personal-prerequisite">'.esc_html__('Add your first passkey above to continue.','ay-passkeys').'</p>';
-        echo '<div id="aypk-personal-actions" hidden>';
+        echo '<div id="aypk-personal-actions" hidden><div id="aypk-personal-resume">';
         echo '<p>'.esc_html__('Your passkey is registered but does not protect your login yet. Create and save your backup codes to finish setup.','ay-passkeys').'</p>';
         echo '<p><label for="aypk-personal-password">'.esc_html__('Current password','ay-passkeys').'</label> <input id="aypk-personal-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
-        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Create backup codes','ay-passkeys').'</button>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Continue setup','ay-passkeys').'</button></div>';
         echo '<div id="aypk-personal-confirm" hidden><p><strong>'.esc_html__('Save your backup codes now. They will not be shown again.','ay-passkeys').'</strong></p><pre id="aypk-personal-codes" class="aypk-code-list"></pre>';
         echo '<p><button type="button" class="button" id="aypk-personal-copy">'.esc_html__('Copy backup codes','ay-passkeys').'</button> <button type="button" class="button" id="aypk-personal-download">'.esc_html__('Download backup codes','ay-passkeys').'</button></p>';
-        echo '<p><label><input type="checkbox" id="aypk-personal-saved" /> '.esc_html__('I have saved my backup codes.','ay-passkeys').'</label></p>';
-        echo '<button type="button" class="button button-primary" id="aypk-personal-activate" disabled>'.esc_html__('Activate protection','ay-passkeys').'</button></div>';
+        echo '<p>'.esc_html__('Save the codes before activating your passkey.','ay-passkeys').'</p>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-activate" disabled>'.esc_html__('Activate Passkey','ay-passkeys').'</button></div>';
         echo '<p id="aypk-personal-status" role="status" aria-live="polite"></p></div></div>';
     }
 
     public static function enqueue(string $hook): void
     {
-        if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('manage_options')||Policy::target(wp_get_current_user())) {return;}
-        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.8.4',true);
+        if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('read')||Policy::target(wp_get_current_user())) {return;}
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.8.5',true);
         wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup request failed. Reload the profile and try again.','ay-passkeys'), 'working'=>__('Confirm your passkey on your device…','ay-passkeys'), 'saving'=>__('Activating protection…','ay-passkeys')]);
     }
 }
