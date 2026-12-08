@@ -19,8 +19,14 @@ final class Policy
     public static function target(\WP_User $user): bool
     {
         if (!self::enabled()) { return false; }
+        return self::personal($user) || self::requiredByPolicy($user);
+    }
+
+    public static function requiredByPolicy(\WP_User $user): bool
+    {
+        if (!self::enabled()) { return false; }
         $roles = self::config()['roles'] ?? [];
-        return self::personal($user) || (is_array($roles) && array_intersect($roles, $user->roles) !== [])
+        return (is_array($roles) && array_intersect($roles, $user->roles) !== [])
             || (self::legacyPreview() && defined('AY_PASSKEYS_DEV_LOGIN_USER') && is_string(AY_PASSKEYS_DEV_LOGIN_USER)
                 && AY_PASSKEYS_DEV_LOGIN_USER !== '' && $user->user_login === AY_PASSKEYS_DEV_LOGIN_USER);
     }

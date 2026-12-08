@@ -100,7 +100,7 @@ final class Frontend
                 global $wpdb;
                 $count=count((new Storage($wpdb))->listForUser($user->ID,(string)parse_url(site_url(),PHP_URL_HOST)));
             }
-            return self::response(['protected'=>Policy::target($user),'personal'=>Policy::personal($user),
+            return self::response(['protected'=>Policy::target($user),'personal'=>Policy::personal($user),'requiredByPolicy'=>Policy::requiredByPolicy($user),'canDeactivate'=>Protection::canDisable($user),
                 'passkeyCount'=>$count,'backupCodesRemaining'=>Recovery::remaining($user->ID),
                 'method'=>Policy::method($user,wp_get_session_token())??'wordpress']);
         } catch (\Throwable $e) {
@@ -125,6 +125,7 @@ final class Frontend
                 'credential_change'=>Profile::manageCore($fields,true),
                 'personal_prepare'=>Onboarding::prepareCore($fields,true),
                 'personal_activate'=>Onboarding::activateCore($fields,true),
+                'personal_disable'=>Protection::disableCore($fields,true),
                 'recovery_rotate'=>Recovery::generateCore($fields,true),
                 default=>throw new \InvalidArgumentException('Unknown action'),
             };
@@ -153,7 +154,7 @@ final class Frontend
     public static function enqueue(): void
     {
         if (!self::enabled()) { return; }
-        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.5',true);
+        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.6',true);
         wp_localize_script('aypk-frontend','aypkFrontendConfig',[
             'begin'=>rest_url('ay-passkeys/v1/login/begin'),
             'finish'=>rest_url('ay-passkeys/v1/login/finish'),

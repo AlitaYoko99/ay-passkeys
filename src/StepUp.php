@@ -82,6 +82,7 @@ final class StepUp
             [$user,$session,$origin,$store]=self::context($action,$frontend);
             $payload=match($action) {
                 'recovery_rotate'=>[],
+                'personal_disable'=>Policy::personal($user)&&!Policy::requiredByPolicy($user)?[]:throw new \RuntimeException('Required protection'),
                 'personal_setup'=>!Policy::target($user)&&current_user_can('read')?[]:throw new \RuntimeException('Not authorized'),
                 'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action,$fields),
                 'policy_save'=>!$frontend&&current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),

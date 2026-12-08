@@ -77,6 +77,7 @@
     const removePasskey=async({hash,password,signal})=>manage('credential_change',{operation:'remove',hash,password,...await proof('credential_remove',{hash},signal)});
     const prepareProtection=async({password,signal})=>manage('personal_prepare',{password,...await stepup('personal_setup',{},signal)});
     const activateProtection=({token})=>manage('personal_activate',{token});
+    const deactivateProtection=async({password,signal})=>manage('personal_disable',{password,...await stepup('personal_disable',{},signal)});
     const rotateBackupCodes=async({password,signal})=>manage('recovery_rotate',{password,...await stepup('recovery_rotate',{},signal)});
-    window.AYPasskeys=Object.freeze({version:'1',login,beginLogin,confirmPasskey,confirmBackupCode,account,listPasskeys:()=>manage('list'),registerPasskey,renamePasskey,removePasskey,prepareProtection,activateProtection,rotateBackupCodes,Error:AYPasskeysError});
+    window.AYPasskeys=Object.freeze({version:'1',login,beginLogin,confirmPasskey,confirmBackupCode,account,listPasskeys:()=>manage('list'),registerPasskey,renamePasskey,removePasskey,prepareProtection,activateProtection,deactivateProtection,rotateBackupCodes,Error:AYPasskeysError});
 })();
