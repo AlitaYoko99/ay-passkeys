@@ -13,7 +13,8 @@ final class Onboarding
         if (!Profile::enabled() || !current_user_can('read') || Policy::target($user)
             || !$user->exists() || strlen($session)<32 || (int)wp_validate_auth_cookie('','logged_in')!==$user->ID
             || !is_ssl() || $origin===null || $origin!==Environment::origin(admin_url())
-            || ($_SERVER['REQUEST_METHOD']??'')!=='POST' || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')!=='POST' || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '')!==$origin
             || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_personal','nonce',false))
             || (int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
             throw new \RuntimeException('Setup unavailable');
@@ -48,6 +49,7 @@ final class Onboarding
     public static function prepare(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_personal','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::prepareCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -101,6 +103,7 @@ final class Onboarding
     public static function activate(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_personal','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::activateCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -116,7 +119,7 @@ final class Onboarding
             $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token,&$stage):void {
                 $stage='token';
                 $options=$store->consume($user->ID,Policy::flowBinding($user,$session),'stepup',$token);
-                $rows=$store->listForUser($user->ID,(string)parse_url($origin,PHP_URL_HOST));
+                $rows=$store->listForUser($user->ID,(string)wp_parse_url($origin,PHP_URL_HOST));
                 if (($options['personal_activation']??false)!==true
                     || !hash_equals((string)($options['recovery_digest']??''),Recovery::fingerprint($user->ID))
                     || Recovery::remaining($user->ID)!==10

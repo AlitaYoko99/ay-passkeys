@@ -34,7 +34,9 @@ final class Recovery
             KEY occurred_at (occurred_at)
         ) ENGINE=InnoDB $charset;");
         foreach ([$codes=>'user_id',$audit=>'id'] as $table=>$column) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
             $keys=$wpdb->get_results($wpdb->prepare('SHOW INDEX FROM %i WHERE Key_name = %s',$table,'PRIMARY'),ARRAY_A);
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
             $engine=$wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s',$table));
             if (!is_array($keys) || count($keys)!==1 || ($keys[0]['Column_name']??'')!==$column
                 || strcasecmp((string)$engine,'InnoDB')!==0) {
@@ -55,6 +57,7 @@ final class Recovery
     {
         if (!self::ready()) { return null; }
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         $value=$wpdb->get_var($wpdb->prepare('SELECT hashes_json FROM %i WHERE user_id=%d',self::table(),$user));
         if ($wpdb->last_error !== '') { throw new \RuntimeException('Recovery lookup failed'); }
         return is_string($value) ? $value : null;
@@ -91,6 +94,7 @@ final class Recovery
             $codes[]=implode('-',str_split($raw,8));
             $hashes[]=self::digest($user,$raw);
         }
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         $result=$wpdb->replace(self::table(),['user_id'=>$user,'hashes_json'=>json_encode($hashes,JSON_THROW_ON_ERROR)],['%d','%s']);
         if (!in_array($result,[1,2],true)) { throw new \RuntimeException('Recovery write failed'); }
         return $codes;
@@ -110,6 +114,7 @@ final class Recovery
         }
         if (!$found) { return false; }
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         return $wpdb->query($wpdb->prepare(
             'UPDATE %i SET hashes_json=%s WHERE user_id=%d AND BINARY hashes_json=BINARY %s',
             self::table(),json_encode($next,JSON_THROW_ON_ERROR),$user,$old
@@ -121,7 +126,9 @@ final class Recovery
     {
         if (!self::ready() || $user<1 || !in_array($event,self::EVENTS,true)) { return; }
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         $wpdb->insert(self::auditTable(),['user_id'=>$user,'event'=>$event,'occurred_at'=>time()],['%d','%s','%d']);
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE occurred_at<%d LIMIT 1000',self::auditTable(),time()-30*DAY_IN_SECONDS));
     }
 
@@ -131,6 +138,7 @@ final class Recovery
             || Policy::method($user,wp_get_session_token())!=='passkey') { return; }
         try { $count=self::remaining($user->ID); } catch (\Throwable $e) { return; }
         echo '<div class="aypk-card"><h3>'.esc_html__('Backup codes','ay-passkeys').'</h3>';
+        /* translators: %d: Number of unused backup codes. */
         echo '<p id="aypk-recovery-count" role="status" data-count="'.esc_attr((string)$count).'">'.esc_html(sprintf(__('Unused codes: %d','ay-passkeys'),$count)).'</p>';
         echo '<p>'.esc_html__('Generate ten new one-time codes. Previous codes become invalid. Save the new codes offline; they are shown only once.','ay-passkeys').'</p>';
         echo '<div id="aypk-recovery" data-nonce="'.esc_attr(wp_create_nonce('aypk_recovery')).'">';
@@ -151,6 +159,7 @@ final class Recovery
             'url'=>admin_url('admin-ajax.php'),
             'confirm'=>__('Replace all existing recovery codes?','ay-passkeys'),
             'success'=>__('Save these codes now. They will not be shown again.','ay-passkeys'),
+            /* translators: %d: Number of unused backup codes. */
             'count'=>__('Unused codes: %d','ay-passkeys'),
             'failed'=>__('Unable to generate recovery codes.','ay-passkeys'),
         ]);
@@ -159,6 +168,7 @@ final class Recovery
     public static function generateAjax(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_recovery','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::generateCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -171,8 +181,10 @@ final class Recovery
             $password=$fields['password']??null;
             $origin=Environment::origin(site_url());
             if (!Profile::enabled() || !Policy::target($user) || !is_ssl() || $origin===null
-                || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
-                || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_recovery','nonce',false))
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+                || $origin!==Environment::origin(admin_url()) || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+                || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '')!==$origin || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_recovery','nonce',false))
                 || Policy::method($user,wp_get_session_token())!=='passkey'
                 || !is_string($password) || strlen($password)>16384) { throw new \RuntimeException('Unauthorized'); }
             if (!Throttle::confirm($user,$password)) { throw new \RuntimeException('Password confirmation failed'); }
@@ -209,6 +221,7 @@ final class Recovery
     {
         if (!Policy::enabled() || !current_user_can('manage_options') || !self::ready()) { return; }
         global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom recovery/audit tables: fresh reads, atomic replacement and one-use compare-and-swap; stale cache cannot be authoritative.
         $rows=$wpdb->get_results($wpdb->prepare('SELECT user_id,event,occurred_at FROM %i WHERE occurred_at >= %d ORDER BY id DESC LIMIT 100',self::auditTable(),time()-30*DAY_IN_SECONDS),ARRAY_A);
         echo '<h2>'.esc_html__('Security events','ay-passkeys').'</h2>';
         echo '<p>'.esc_html__('Latest 100 recorded events within 30 days. Best-effort log; not a tamper-proof audit trail.','ay-passkeys').'</p>';

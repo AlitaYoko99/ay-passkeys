@@ -56,7 +56,7 @@ final class Profile
             if ((int) get_option('aypk_dev_schema', 0) === Storage::VERSION) {
                 global $wpdb;
                 $store = new Storage($wpdb);
-                $rp = (string) parse_url(self::origin(), PHP_URL_HOST);
+                $rp = (string) wp_parse_url(self::origin(), PHP_URL_HOST);
                 foreach ($store->listForUser($user->ID, $rp) as $row) {
                     self::renderRow($row['credential_hash'], $row['label'], self::date((int) $row['created_at']));
                 }
@@ -118,12 +118,14 @@ final class Profile
 
     private static function context(bool $frontend): array
     {
-        if (!self::enabled() || !current_user_can('read') || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+        if (!self::enabled() || !current_user_can('read') || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
             || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_enroll', 'nonce', false))) {
             throw new \RuntimeException('Not authorized');
         }
         $origin = self::origin();
-        if ($origin === null || ($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) {
+        // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+        if ($origin === null || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) {
             throw new \RuntimeException('Invalid origin');
         }
         $user = wp_get_current_user();
@@ -164,6 +166,7 @@ final class Profile
     public static function begin(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_enroll','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::beginCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -184,7 +187,7 @@ final class Profile
                 update_option('aypk_dev_schema', Storage::VERSION, false);
             }
             $store->purgeExpired();
-            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
             $rows = $store->listForUser($user->ID, $rp);
             if (count($rows) >= 100) {
                 throw new \RuntimeException('Too many credentials');
@@ -203,6 +206,7 @@ final class Profile
     public static function finish(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_enroll','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::finishCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -251,6 +255,7 @@ final class Profile
     public static function manage(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_enroll','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::manageCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -266,7 +271,7 @@ final class Profile
                 throw new \RuntimeException('Missing schema');
             }
             self::confirmPassword($user,$fields);
-            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
             $hash = self::post($fields,'hash', 64);
             $operation = self::post($fields,'operation', 16);
             $data=$store->locked($user->ID,static function() use($store,$user,$protected,$binding,$rp,$hash,$operation,$fields,$frontend): array {

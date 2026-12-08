@@ -15,8 +15,10 @@ final class Frontend
         $origin=Environment::origin(site_url());
         if (!self::enabled() || !is_ssl() || $origin===null || $origin!==Environment::origin(home_url())
             || $origin!==Environment::origin(explode('?',rest_url(),2)[0]) || $origin!==Environment::origin(admin_url())
-            || $request->get_method()!=='POST' || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
-            || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || $request->get_header('x-aypk-client')!=='1'
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || $request->get_method()!=='POST' || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '')!==$origin || $request->get_header('x-aypk-client')!=='1'
             || !$request->is_json_content_type()) {
             return new \WP_Error('aypk_frontend_denied',__('Request not allowed.','ay-passkeys'),['status'=>403]);
         }
@@ -27,7 +29,7 @@ final class Frontend
     public static function authenticated(): bool
     {
         $user=wp_get_current_user();
-        $nonce=$_SERVER['HTTP_X_WP_NONCE']??'';
+        $nonce=sanitize_text_field(wp_unslash($_SERVER['HTTP_X_WP_NONCE']??''));
         return self::enabled() && $user->exists() && user_can($user,'read')
             && (int)wp_validate_auth_cookie('','logged_in')===$user->ID
             && is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')!==false
@@ -98,7 +100,7 @@ final class Frontend
             $count=0;
             if ((int)get_option('aypk_dev_schema',0)===Storage::VERSION) {
                 global $wpdb;
-                $count=count((new Storage($wpdb))->listForUser($user->ID,(string)parse_url(site_url(),PHP_URL_HOST)));
+                $count=count((new Storage($wpdb))->listForUser($user->ID,(string)wp_parse_url(site_url(),PHP_URL_HOST)));
             }
             return self::response(['protected'=>Policy::target($user),'personal'=>Policy::personal($user),'requiredByPolicy'=>Policy::requiredByPolicy($user),'canDeactivate'=>Protection::canDisable($user),
                 'passkeyCount'=>$count,'backupCodesRemaining'=>Recovery::remaining($user->ID),
@@ -144,7 +146,7 @@ final class Frontend
         $rows=[];
         if ((int)get_option('aypk_dev_schema',0)===Storage::VERSION) {
             global $wpdb;
-            $rows=(new Storage($wpdb))->listForUser($user->ID,(string)parse_url(site_url(),PHP_URL_HOST));
+            $rows=(new Storage($wpdb))->listForUser($user->ID,(string)wp_parse_url(site_url(),PHP_URL_HOST));
         }
         return ['passkeys'=>array_map(static fn(array $row):array=>[
             'hash'=>$row['credential_hash'],'label'=>$row['label'],'createdAt'=>(int)$row['created_at'],

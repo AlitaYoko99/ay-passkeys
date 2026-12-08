@@ -11,7 +11,7 @@ final class Environment
         if (preg_match('/[\x00-\x20\x7f\\\\]/', $siteUrl)) {
             return null;
         }
-        $parts = parse_url($siteUrl);
+        $parts = wp_parse_url($siteUrl);
         if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https'
             || isset($parts['user']) || isset($parts['pass'])
             || isset($parts['query']) || isset($parts['fragment'])) {

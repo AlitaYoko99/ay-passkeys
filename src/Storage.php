@@ -124,7 +124,7 @@ final class Storage
     {
         if ($user < 1 || strlen($rawId) < 1 || strlen($rawId) > 1023
             || Environment::origin('https://' . $rpId) !== 'https://' . $rpId
-            || parse_url('https://' . $rpId, PHP_URL_HOST) !== $rpId
+            || wp_parse_url('https://' . $rpId, PHP_URL_HOST) !== $rpId
             || strlen($record) > 131072 || strlen($label) > 100
             || !is_object(json_decode($record, false, 64, JSON_THROW_ON_ERROR))) {
             throw new \InvalidArgumentException('Invalid credential record');

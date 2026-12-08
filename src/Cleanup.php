@@ -36,6 +36,7 @@ final class Cleanup
         if (is_multisite()||$id<1) { return; }
         global $wpdb;
         foreach(self::tables() as $table) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded deletion from private security tables, including orphan detection; no cached state.
             $wpdb->delete($table,['user_id'=>$id],['%d']);
         }
     }
@@ -46,10 +47,13 @@ final class Cleanup
         global $wpdb;
         foreach(self::tables() as $suffix=>$table) {
             // Single-table delete supports LIMIT; NOT EXISTS avoids deleting any existing user's data.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded deletion from private security tables, including orphan detection; no cached state.
             $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE NOT EXISTS (SELECT 1 FROM %i AS u WHERE u.ID=%i.user_id) LIMIT 1000',$table,$wpdb->users,$table));
             if ($suffix==='aypk_challenges'||str_ends_with($suffix,'limits')) {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded deletion from private security tables, including orphan detection; no cached state.
                 $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE expires_at<=%d LIMIT 1000',$table,time()));
             } elseif ($suffix==='aypk_audit') {
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded deletion from private security tables, including orphan detection; no cached state.
                 $wpdb->query($wpdb->prepare('DELETE FROM %i WHERE occurred_at<%d LIMIT 1000',$table,time()-30*DAY_IN_SECONDS));
             }
         }

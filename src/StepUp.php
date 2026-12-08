@@ -16,8 +16,10 @@ final class StepUp
         if (!Profile::enabled() || !$user->exists() || ($frontend && !Frontend::authenticated())
             || (!$bootstrap && (!Policy::target($user) || Policy::method($user,$session)!=='passkey'))
             || !is_ssl() || $origin===null
-            || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
-            || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || $origin!==Environment::origin(admin_url()) || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '')!=='POST'
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '')!==$origin
             || (int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
             throw new \RuntimeException('Step-up unavailable');
         }
@@ -33,13 +35,12 @@ final class StepUp
         return $value;
     }
 
-    public static function roles(): array
+    public static function roles(mixed $roles): array
     {
-        $roles=$_POST['roles']??[];
         if (!is_array($roles)||count($roles)>100) { throw new \InvalidArgumentException('Invalid roles'); }
         $known=wp_roles()->roles;
         foreach ($roles as &$role) {
-            if (!is_string($role)||!isset($known[$role=wp_unslash($role)])) { throw new \InvalidArgumentException('Unknown role'); }
+            if (!is_string($role)||!isset($known[$role])) { throw new \InvalidArgumentException('Unknown role'); }
         }
         unset($role);
         $roles=array_values(array_unique($roles));
@@ -69,6 +70,7 @@ final class StepUp
     public static function begin(): void
     {
         nocache_headers();
+        if (!check_ajax_referer('aypk_stepup','nonce',false)) { wp_send_json_error(null,400); return; }
         $result=self::beginCore(wp_unslash($_POST),false);
         if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
@@ -85,12 +87,12 @@ final class StepUp
                 'personal_disable'=>Policy::personal($user)&&!Policy::requiredByPolicy($user)?[]:throw new \RuntimeException('Required protection'),
                 'personal_setup'=>!Policy::target($user)&&current_user_can('read')?[]:throw new \RuntimeException('Not authorized'),
                 'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action,$fields),
-                'policy_save'=>!$frontend&&current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
+                'policy_save'=>!$frontend&&current_user_can('manage_options')?self::roles($fields['roles']??[]):throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
             };
             // Separate budget for outstanding verification requests.
             if (!Throttle::reserve($user->ID,'stepup')) { return new \WP_Error('aypk_stepup_rate_limit',__('Too many verification requests. Wait five minutes before trying again.','ay-passkeys'),['status'=>400]); }
-            $rp=(string)parse_url($origin,PHP_URL_HOST);
+            $rp=(string)wp_parse_url($origin,PHP_URL_HOST);
             $rows=$store->listForUser($user->ID,$rp);
             if ($action==='credential_remove') {
                 // Require proof of a key that will remain usable, not the key being revoked.
@@ -106,16 +108,15 @@ final class StepUp
     }
 
     /** Invoke only inside the separately authorized operation endpoint. */
-    public static function verify(string $action,array $payload,?array $fields=null,bool $frontend=false): string
+    public static function verify(string $action,array $payload,array $fields,bool $frontend=false): string
     {
-        $fields??=wp_unslash($_POST);
         [$user,$session,$origin,$store]=self::context($action,$frontend);
         $binding=self::binding($user,$session,$action,$payload);
         $options=$store->consume($user->ID,$binding,'stepup',self::field($fields,'stepup_token',100));
         if ($options===null) { throw new \RuntimeException('Missing or expired action proof'); }
         $json=self::field($fields,'stepup_credential',262144);
         $raw=Assertion::id($json);
-        $rp=(string)parse_url($origin,PHP_URL_HOST);
+        $rp=(string)wp_parse_url($origin,PHP_URL_HOST);
         $record=$store->find($user->ID,$raw,$rp);
         if ($record===null) { throw new \RuntimeException('Unknown credential'); }
         $updated=Assertion::verify($origin,$options,Profile::handle($user->ID,$origin),$record,$json);

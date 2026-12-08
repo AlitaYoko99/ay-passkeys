@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.9.0
+ * Version: 0.9.1
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -15,6 +15,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 add_action('init', static function (): void {
+    // phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Bundled catalogs are required for standalone ZIP installations before WordPress.org language packs exist.
     load_plugin_textdomain('ay-passkeys', false, dirname(plugin_basename(__FILE__)) . '/languages');
 }, 0);
 require_once __DIR__ . '/src/Environment.php';
@@ -135,9 +136,10 @@ function render_settings(): void
     if ($origin !== null) {
         echo '<p>' . esc_html__('Candidate origin:', 'ay-passkeys') . ' <code>' . esc_html($origin) . '</code></p>';
         echo '<p>' . esc_html__('Candidate relying party ID:', 'ay-passkeys') . ' <code>' .
-            esc_html((string) parse_url($origin, PHP_URL_HOST)) . '</code></p>';
+            esc_html((string) wp_parse_url($origin, PHP_URL_HOST)) . '</code></p>';
     }
     echo '<p>' . esc_html__('These checks are preliminary and do not certify WebAuthn readiness.', 'ay-passkeys') . '</p>';
+    // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only disclosure state, not an operation.
     echo '</details><details' . (isset($_GET['aypk_policy'])?' open':'') . '><summary>'.esc_html__('Advanced role policy','ay-passkeys').'</summary>';
     Policy::render();
     echo '</details>';

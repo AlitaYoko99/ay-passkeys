@@ -20,7 +20,7 @@ final class Assertion
             throw new \InvalidArgumentException('Invalid authentication context');
         }
         return [
-            'rpId' => (string) parse_url($origin, PHP_URL_HOST),
+            'rpId' => (string) wp_parse_url($origin, PHP_URL_HOST),
             'allowCredentials' => array_map(static fn(array $row): array => ['type'=>'public-key','id'=>$row['credential_id']], $rows),
             'userVerification'=>'required', 'timeout'=>120000,
         ];
@@ -43,7 +43,7 @@ final class Assertion
     public static function verify(string $origin, array $options, string $handle, string $stored, string $json): string
     {
         $id = self::id($json);
-        $rp = (string) parse_url($origin, PHP_URL_HOST);
+        $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
         if (Environment::origin($origin) !== $origin || strlen($handle) !== 32
             || ($options['rpId'] ?? null) !== $rp || ($options['userVerification'] ?? null) !== 'required'
             || !in_array(Storage::encode($id), array_column($options['allowCredentials'] ?? [], 'id'), true)) {

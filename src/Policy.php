@@ -165,6 +165,7 @@ final class Policy
         $roles = self::config()['roles'] ?? [];
         echo '<h2>' . esc_html__('Role policy', 'ay-passkeys') . '</h2>';
         echo '<p>' . esc_html__('Optional: require passkeys for selected roles. Enroll affected users first and retain recovery codes for administrator access. All administrators may be protected. Changing the policy invalidates previous sessions.', 'ay-passkeys') . '</p>';
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only, sanitized display status; cannot alter policy.
         $status = isset($_GET['aypk_policy']) && is_string($_GET['aypk_policy']) ? sanitize_key(wp_unslash($_GET['aypk_policy'])) : '';
         if ($status !== '') {
             echo '<p role="status">' . esc_html($status === 'saved' ? __('Policy saved.', 'ay-passkeys') : __('Policy rejected. Check password, enrollment and selected roles.', 'ay-passkeys')) . '</p>';
@@ -199,7 +200,7 @@ final class Policy
         if (!$roles) { return; }
         $origin=Environment::origin(site_url());
         if ($origin===null) { throw new \RuntimeException('Invalid recovery origin'); }
-        $rp=(string)parse_url($origin,PHP_URL_HOST);
+        $rp=(string)wp_parse_url($origin,PHP_URL_HOST);
         global $wpdb;
         $store=new Storage($wpdb);
         $offset=0;
@@ -224,7 +225,7 @@ final class Policy
         if ($origin===null) { throw new \RuntimeException('Invalid policy origin'); }
         global $wpdb;
         $store=new Storage($wpdb);
-        $rp=(string)parse_url($origin,PHP_URL_HOST);
+        $rp=(string)wp_parse_url($origin,PHP_URL_HOST);
         $offset=0;
         do {
             $users=get_users(['role__in'=>$roles,'number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
@@ -257,23 +258,28 @@ final class Policy
         global $wpdb;
         try {
             if (!self::enabled() || !Profile::enabled() || !current_user_can('manage_options')
-                || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_ssl()
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+                || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || !is_ssl()
                 || !check_admin_referer('aypk_policy')
-                || ($_SERVER['HTTP_ORIGIN'] ?? '') !== Environment::origin(admin_url())) {
+                // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+                || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '') !== Environment::origin(admin_url())) {
                 throw new \RuntimeException('Unauthorized');
             }
             $user = wp_get_current_user();
-            $password = $_POST['confirm_password'] ?? null;
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Password is validated byte-for-byte by wp_check_password; sanitization would change valid passwords.
+            $password = wp_unslash($_POST['confirm_password'] ?? null);
             if (!is_string($password) || strlen($password) > 16384
-                || !Throttle::confirm($user,wp_unslash($password))) {
+                || !Throttle::confirm($user,$password)) {
                 throw new \RuntimeException('Password confirmation failed');
             }
             $lockKey='aypk-policy:'.substr(hash('sha256',DB_NAME.':'.$wpdb->options),0,52);
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped MySQL lock or authoritative policy read under lock; object-cache snapshots must not replace it.
             if ((string)$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,5)',$lockKey))!=='1') {
                 throw new \RuntimeException('Policy lock unavailable');
             }
             $lock=$lockKey;
             // Read authoritative DB state while holding the writer lock. Reject stale object-cache snapshots.
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped MySQL lock or authoritative policy read under lock; object-cache snapshots must not replace it.
             $stored=$wpdb->get_var($wpdb->prepare('SELECT option_value FROM %i WHERE option_name=%s',$wpdb->options,'aypk_dev_policy'));
             if ($wpdb->last_error!=='') { throw new \RuntimeException('Policy read failed'); }
             $current=$stored===null?[]:maybe_unserialize($stored);
@@ -281,9 +287,10 @@ final class Policy
             if (!self::target($user) && !empty($current['roles'])) {
                 throw new \RuntimeException('Active policy requires a protected administrator');
             }
-            $roles=StepUp::roles();
+            $fields=wp_unslash($_POST);
+            $roles=StepUp::roles($fields['roles']??[]);
             if (self::target($user)) {
-                StepUp::verify('policy_save',$roles);
+                StepUp::verify('policy_save',$roles,$fields);
             }
             if ($roles) {
                 $origin = Environment::origin(site_url());
@@ -293,7 +300,7 @@ final class Policy
                 }
                 global $wpdb;
                 $store = new Storage($wpdb);
-                $rp = (string)parse_url($origin, PHP_URL_HOST);
+                $rp = (string)wp_parse_url($origin, PHP_URL_HOST);
                 $offset = 0;
                 do {
                     $users = get_users(['role__in'=>$roles,'number'=>100,'offset'=>$offset,'orderby'=>'ID','order'=>'ASC','fields'=>'all']);
@@ -311,6 +318,7 @@ final class Policy
         } catch (\Throwable $e) {
             // Generic error; no secrets or account enumeration.
         } finally {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped MySQL lock or authoritative policy read under lock; object-cache snapshots must not replace it.
             if ($lock!==null) { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
         }
         wp_safe_redirect(add_query_arg('aypk_policy',$status,admin_url('options-general.php?page=ay-passkeys')));

@@ -22,7 +22,7 @@ final class Registration
             throw new \InvalidArgumentException('Invalid registration context');
         }
         return [
-            'rp' => ['id' => (string) parse_url($origin, PHP_URL_HOST), 'name' => 'WordPress'],
+            'rp' => ['id' => (string) wp_parse_url($origin, PHP_URL_HOST), 'name' => 'WordPress'],
             'user' => ['id' => Storage::encode($handle), 'name' => $name, 'displayName' => $display],
             'pubKeyCredParams' => [['type' => 'public-key', 'alg' => -7], ['type' => 'public-key', 'alg' => -257]],
             'authenticatorSelection' => ['residentKey' => 'preferred', 'userVerification' => 'required'],
@@ -49,7 +49,7 @@ final class Registration
         if (strlen($json) > 131072 || Environment::origin($origin) !== $origin) {
             throw new \InvalidArgumentException('Invalid registration payload');
         }
-        $rp = (string) parse_url($origin, PHP_URL_HOST);
+        $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
         if (($options['rp']['id'] ?? null) !== $rp
             || ($options['authenticatorSelection']['userVerification'] ?? null) !== 'required'
             || ($options['attestation'] ?? null) !== 'none'

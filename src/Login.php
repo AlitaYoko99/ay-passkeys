@@ -22,7 +22,8 @@ final class Login
         $origin = Environment::origin(site_url());
         if (!Profile::enabled() || $origin === null || $origin !== Environment::origin(admin_url())
             || $origin !== Environment::origin(site_url('wp-login.php', 'login_post')) || !is_ssl()
-            || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) {
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact comparison rejects unexpected header bytes; do not normalize an Origin.
+            || wp_unslash($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || wp_unslash($_SERVER['HTTP_ORIGIN'] ?? '') !== $origin) {
             throw new \RuntimeException('Passkey login unavailable');
         }
         require_once dirname(__DIR__) . '/vendor/autoload.php';
@@ -53,7 +54,7 @@ final class Login
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) { return $denied; }
             global $wpdb;
             $store = new Storage($wpdb);
-            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
             $rows = $store->listForUser($result->ID, $rp);
             $hasRecovery = Recovery::remaining($result->ID)>0;
             if (!$rows && !$hasRecovery) { return $denied; }
@@ -163,6 +164,8 @@ final class Login
     public static function finish(): void
     {
         nocache_headers();
+        // Guest login has no authenticated WP nonce. complete() checks exact Origin, then atomically consumes the one-use challenge bound to the secure pending cookie and user.
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- One-use guest authentication challenge is the CSRF/replay control.
         $result=self::complete(wp_unslash($_POST));
         if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
         wp_send_json_success(['redirect'=>admin_url()]);
@@ -177,7 +180,8 @@ final class Login
         try {
             $origin = self::origin();
             $id = self::field($fields,'user', 20);
-            $secret = $_COOKIE[self::COOKIE] ?? null;
+            // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The next condition requires the exact 43-character base64url token; never normalize secrets.
+            $secret = wp_unslash($_COOKIE[self::COOKIE] ?? null);
             if (!ctype_digit($id) || !is_string($secret) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $secret)
                 || (int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing pending login');
@@ -192,7 +196,7 @@ final class Login
             self::cookie('', time()-3600);
             if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
             $consumed = true;
-            $rp = (string) parse_url($origin, PHP_URL_HOST);
+            $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
             $mode = $fields['method'] ?? 'passkey';
             if ($mode === 'recovery') {
                 $method = 'recovery';
@@ -217,6 +221,7 @@ final class Login
             return new \WP_Error('aypk_verification_failed',__('Passkey verification failed.', 'ay-passkeys'),['status'=>400]);
         }
         wp_set_current_user($user->ID);
+        // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Emit the standard WordPress login lifecycle event after verified authentication.
         do_action('wp_login', $user->user_login, $user);
         return ['status'=>'authenticated'];
     }
