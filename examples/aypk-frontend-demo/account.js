@@ -72,7 +72,7 @@
         return;
     }
     if(!$('signed-in'))return;
-    let state=null,operation=null,pendingToken='',busy=false;
+    let state=null,operation=null,pendingToken='',busy=false,refreshGeneration=0;
     const dialog=$('operation-dialog'),message=$('account-message'),codes=$('display-codes');
     const clearCodes=()=>{codes.textContent='';pendingToken='';$('codes-panel').hidden=true;$('codes-saved').checked=false;$('activate-protection').disabled=true;};
     const displayCodes=(values,token='')=>{
@@ -81,7 +81,10 @@
     };
     const reauth=()=>{clearCodes();location.reload();};
     const refresh=async()=>{
-        state=await api.account();
+        const generation=++refreshGeneration;
+        const current=await api.account();
+        if(generation!==refreshGeneration)return;
+        state=current;
         const recovery=state.method==='recovery';
         $('account-result').textContent=state.protected?'Passkey protection is active.':'Passkey protection is not active.';
         $('account-result').dataset.protected=String(state.protected);
@@ -93,6 +96,8 @@
         $('add-key').textContent=recovery?'Add replacement passkey':'Add passkey';
         if(!recovery){
             const {passkeys}=await api.listPasskeys();
+            if(generation!==refreshGeneration)return;
+            list.replaceChildren();
             for(const key of passkeys){
                 const li=document.createElement('li');li.dataset.hash=key.hash;
                 const title=document.createElement('strong');title.textContent=key.label;
