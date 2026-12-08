@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        wordpress: ['6.6.9', '6.9.10']
+        wordpress: ['6.6.9', '6.9.10', '7.2']
     env:
       WP_VERSION: ${{ matrix.wordpress }}
     steps:
@@ -127,7 +127,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      WP_VERSION: '6.9.10'
+      WP_VERSION: '7.2'
       AYPK_SINGLE_ADMIN: '1'
       AYPK_UPGRADE_BASELINE: ${{ matrix.baseline }}
     steps:
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      WP_VERSION: '6.9.10'
+      WP_VERSION: '7.2'
       AYPK_SINGLE_ADMIN: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

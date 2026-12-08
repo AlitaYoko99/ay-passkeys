@@ -2,7 +2,7 @@
 # Disposable GitHub Actions fixture only. Never run against an existing WordPress installation.
 set -euo pipefail
 : "${RUNNER_TEMP:?}" "${WP_VERSION:?}" "${AYPK_TEST_PASSWORD:?}"
-[[ "$WP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$WP_VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
 repo="$(pwd)"
 fixture="$(mktemp -d "$RUNNER_TEMP/aypk-e2e.XXXXXX")"
 echo "AYPK_FIXTURE=$fixture" >> "$GITHUB_ENV"
