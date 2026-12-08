@@ -152,5 +152,6 @@
   "Passkey renamed": "Passkey umbenannt",
   "Passkey removed": "Passkey entfernt",
   "Personal protection activated": "Persönlicher Schutz aktiviert",
-  "Personal protection deactivated": "Persönlicher Schutz deaktiviert"
+  "Personal protection deactivated": "Persönlicher Schutz deaktiviert",
+  "AY Passkeys database cleanup failed. Check database permissions before retrying.": "Die Datenbankbereinigung von AY Passkeys ist fehlgeschlagen. Prüfe die Datenbankberechtigungen, bevor du es erneut versuchst."
 }

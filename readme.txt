@@ -3,19 +3,60 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.2
+Stable tag: 0.9.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Development-only passkey security for WordPress accounts. Not for production use.
+Protect WordPress accounts with passkeys and backup codes. Optional role policies and a headless frontend SDK.
 
 == Description ==
-AY Passkeys provides passkey enrollment, personal two-step login, optional role policy and recovery. Preview: test on a separate HTTPS WordPress installation before using on a live site. Not submitted to WordPress.org.
+AY Passkeys adds a passkey as a second authentication factor after the WordPress password. Users decide when to activate personal protection; administrators can optionally require it for selected roles.
+
+* Native WordPress sign-in and profile integration.
+* Automatic backup-code generation after first passkey registration, followed by explicit activation.
+* One-time backup codes and replacement passkeys after device loss.
+* Personal deactivation and reactivation without registering a new key.
+* Optional role policy and security event log.
+* Opt-in, same-origin REST API and JavaScript SDK for custom themes.
+* English and German translations.
+
+No account with an external provider, tracking, telemetry or paid service is required. WebAuthn processing and security data stay on the WordPress installation.
+
+Requirements: HTTPS, a DNS hostname, PHP 8.2 or newer, OpenSSL and JSON, and a single-site WordPress installation. WordPress Multisite is not supported.
+
+Source code, build instructions and SDK documentation: https://github.com/AlitaYoko99/ay-passkeys
+
+This is a release-preparation build, not yet independently security-reviewed or approved for distribution on WordPress.org.
 
 == Installation ==
-Upload the development ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
+Upload the plugin ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
+
+== Frequently Asked Questions ==
+
+= Does this replace the WordPress password? =
+
+No. Protected accounts require the password and a passkey or a one-time backup code.
+
+= What if I lose my device? =
+
+Sign in with your password and an unused backup code, register a replacement passkey, then sign in with the new passkey. Administrators with server access can use the documented WP-CLI recovery command. Keep backup codes offline.
+
+= Does deactivation remove my passkeys? =
+
+No. Deactivation suspends protection and preserves data. Reactivation restores stored protection. Updating via ZIP replacement preserves data too.
+
+= What happens if I delete the plugin? =
+
+On supported single-site installations, explicit WordPress plugin deletion permanently removes its registered credentials, backup-code hashes, pending challenges, security events, rate limits, settings and protection metadata. Affected user sessions are revoked. WordPress user accounts and unrelated data are retained. Device-side passkeys are not deleted by WordPress. Back up your site first if you intend to restore protection later. Multisite cleanup is not supported.
+
+= Does it send data to external services? =
+
+No. The plugin uses the browser WebAuthn interface and local WordPress storage. Your device or browser may independently synchronize passkeys through its own provider.
 
 == Changelog ==
+= 0.9.3 =
+* Release preparation: explicit uninstall cleanup and improved public documentation.
+
 = 0.9.2 =
 * Declare WordPress 7.2 compatibility after successful browser, single-administrator, upgrade, recovery and frontend SDK tests.
 

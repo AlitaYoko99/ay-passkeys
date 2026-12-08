@@ -1,4 +1,4 @@
-# AY Passkeys v0.9.2 – preview
+# AY Passkeys v0.9.3 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
@@ -9,7 +9,7 @@ Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Co
 5. Optional advanced role policy is available for larger installations. Existing configured policies and personal protection persist on update.
 6. Server recovery: `wp ay-passkeys recovery <user-id>`, or temporarily deactivate the plugin/rename its folder using server access. Restoring the plugin restores stored protection.
 
-No telemetry or external runtime dependency. Multisite is not supported. Physical devices, upgrade paths, broad plugin/SSO compatibility and independent security review remain open.
+No telemetry or external runtime dependency. Multisite is not supported. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
 
 Build using `bash tools/build.sh` (locked Composer dependencies and scoped runtime). See [architecture](docs/architecture.md).
 
@@ -26,3 +26,6 @@ First-time native setup: register your passkey, save the automatically displayed
 Personal deactivation: confirm your password and passkey. Your keys remain registered. Activate existing passkey to resume protection; save the new backup codes, which replace the previous batch. Mandatory site policies cannot be disabled personally.
 
 The native interface uses WordPress locale selection, with bundled German catalogs (de_CH, de_DE, de_AT, de_CH_informal). The English reference theme remains independent. SDK client-side error codes remain stable; integrators translate their own UI.
+
+## Permanent deletion
+WordPress Delete (not Deactivate) removes all seven plugin-owned tables, seven known options, two user-meta keys and cleanup schedule on single-site. Affected sessions are invalidated. Unrelated user accounts and data remain. Device-side passkeys are not removed. Multisite deletion does not touch shared metadata or site data; if a former single-site installation is converted, an administrator must plan separate cleanup. Restore from a backup if you need to recover deleted credentials. Never delete the old plugin as part of an update.

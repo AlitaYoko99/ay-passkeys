@@ -79,7 +79,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.3-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -139,7 +139,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.3-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -158,6 +158,9 @@ jobs:
         run: npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
       - name: Single administrator first-run and recovery
         run: node tests/e2e/single-admin.mjs
+      - name: Verify permanent uninstall on fresh single-admin fixture
+        if: matrix.baseline == '0'
+        run: php tests/e2e/uninstall.php "$AYPK_FIXTURE/wordpress"
       - name: Print single-admin fixture errors on failure
         if: failure()
         run: |
@@ -187,7 +190,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.9.3-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
