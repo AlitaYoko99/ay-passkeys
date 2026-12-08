@@ -33,26 +33,51 @@ final class Onboarding
     {
         nocache_headers();
         $result=self::prepareCore(wp_unslash($_POST),false);
-        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
     }
 
     public static function prepareCore(array $fields,bool $frontend): array|\WP_Error
     {
+        $stage='context';
         try {
             [$user,$session,$origin,$store]=self::context($frontend);
-            if (!Throttle::confirm($user,self::field($fields,'password',16384))) { throw new \RuntimeException('Password confirmation failed'); }
-            $data=$store->locked($user->ID,static function() use($user,$session,$origin,$store,$fields,$frontend):array {
+            $stage='password';
+            $password=self::field($fields,'password',16384);
+            $stage='limit_storage';
+            if (!Throttle::reserve($user->ID)) {
+                return new \WP_Error('aypk_setup_rate_limit',__('Too many password confirmations. Wait five minutes before trying again.','ay-passkeys'),['status'=>400]);
+            }
+            $stage='password';
+            if (strlen($password)>4096 || !wp_check_password($password,$user->user_pass,$user->ID)) {
+                return new \WP_Error('aypk_setup_password',__('The current password was not accepted.','ay-passkeys'),['status'=>400]);
+            }
+            unset($password);
+            $stage='lock';
+            $data=$store->locked($user->ID,static function() use($user,$session,$origin,$store,$fields,$frontend,&$stage):array {
                 if (Policy::target($user)) { throw new \RuntimeException('Already protected'); }
+                $stage='proof';
                 StepUp::verify('personal_setup',[],$fields,$frontend);
+                $stage='backup_storage';
                 $codes=Recovery::generate($user->ID);
+                $stage='activation_token';
                 $store->revokeChallenges($user->ID);
                 $issued=$store->issue($user->ID,Policy::flowBinding($user,$session),'stepup',['personal_activation'=>true,'recovery_digest'=>Recovery::fingerprint($user->ID)]);
                 Recovery::log($user->ID,'codes_generated');
                 return ['codes'=>$codes,'token'=>$issued['token']];
             });
         } catch (\Throwable $e) {
-            return new \WP_Error('aypk_personal_prepare_failed',__('Setup could not be completed. Protection is unchanged.','ay-passkeys'),['status'=>400]);
+            $message=match($stage) {
+                'context'=>__('Your session or setup context is invalid. Reload the profile and sign in again if necessary.','ay-passkeys'),
+                'password'=>__('The current password was not accepted.','ay-passkeys'),
+                'limit_storage'=>__('Password confirmation storage is unavailable.','ay-passkeys'),
+                'lock'=>__('The account is busy or its database lock is unavailable. Try again.','ay-passkeys'),
+                'proof'=>__('The registered passkey could not be verified by the server. Try the same passkey again.','ay-passkeys'),
+                'backup_storage'=>__('Backup codes could not be saved in the database.','ay-passkeys'),
+                'activation_token'=>__('The activation request could not be saved.','ay-passkeys'),
+                default=>__('Setup could not be completed.','ay-passkeys'),
+            };
+            return new \WP_Error('aypk_setup_'.$stage,$message,['status'=>400]);
         }
         return $data;
     }
@@ -61,29 +86,42 @@ final class Onboarding
     {
         nocache_headers();
         $result=self::activateCore(wp_unslash($_POST),false);
-        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
     }
 
     public static function activateCore(array $fields,bool $frontend): array|\WP_Error
     {
+        $stage='context';
         try {
             [$user,$session,$origin,$store]=self::context($frontend);
             $token=self::field($fields,'token',100);
-            $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token):void {
+            $stage='lock';
+            $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token,&$stage):void {
+                $stage='token';
                 $options=$store->consume($user->ID,Policy::flowBinding($user,$session),'stepup',$token);
                 if (($options['personal_activation']??false)!==true
                     || !hash_equals((string)($options['recovery_digest']??''),Recovery::fingerprint($user->ID))
                     || Recovery::remaining($user->ID)!==10
                     || !$store->listForUser($user->ID,(string)parse_url($origin,PHP_URL_HOST))
                     || Policy::target($user)) { throw new \RuntimeException('Setup expired or changed'); }
+                $stage='write';
                 if (!update_user_meta($user->ID,'aypk_personal_protection','1')) { throw new \RuntimeException('Activation failed'); }
+                $stage='session';
                 \WP_Session_Tokens::get_instance($user->ID)->destroy_all();
                 $store->revokeChallenges($user->ID);
                 Recovery::log($user->ID,'personal_enabled');
             });
         } catch (\Throwable $e) {
-            return new \WP_Error('aypk_personal_activate_failed',__('Setup expired or changed. Please start again.','ay-passkeys'),['status'=>400]);
+            $message=match($stage) {
+                'context'=>__('Your setup session has expired or changed. Reload your profile.','ay-passkeys'),
+                'lock'=>__('The account is busy or its database lock is unavailable. Try again.','ay-passkeys'),
+                'token'=>__('The activation request has expired or the backup codes or passkeys changed. Create a new batch of backup codes.','ay-passkeys'),
+                'write'=>__('The protection setting could not be saved.','ay-passkeys'),
+                'session'=>__('Protection may have been saved. Reload and sign in again to check its status.','ay-passkeys'),
+                default=>__('Activation could not be completed.','ay-passkeys'),
+            };
+            return new \WP_Error('aypk_activate_'.$stage,$message,['status'=>400]);
         }
         wp_clear_auth_cookie();
         return $frontend?['activated'=>true,'reauthenticate'=>true]:['redirect'=>wp_login_url(admin_url('profile.php'))];
@@ -96,7 +134,7 @@ final class Onboarding
         echo '<h3>'.esc_html__('Activate passkey protection','ay-passkeys').'</h3>';
         echo '<p id="aypk-personal-prerequisite">'.esc_html__('Add your first passkey above to continue.','ay-passkeys').'</p>';
         echo '<div id="aypk-personal-actions" hidden>';
-        echo '<p>'.esc_html__('Create and save your backup codes before switching on passkey protection.','ay-passkeys').'</p>';
+        echo '<p>'.esc_html__('Your passkey is registered but does not protect your login yet. Create and save your backup codes to finish setup.','ay-passkeys').'</p>';
         echo '<p><label for="aypk-personal-password">'.esc_html__('Current password','ay-passkeys').'</label> <input id="aypk-personal-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
         echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Create backup codes','ay-passkeys').'</button>';
         echo '<div id="aypk-personal-confirm" hidden><p><strong>'.esc_html__('Save your backup codes now. They will not be shown again.','ay-passkeys').'</strong></p><pre id="aypk-personal-codes" class="aypk-code-list"></pre>';
@@ -109,7 +147,7 @@ final class Onboarding
     public static function enqueue(string $hook): void
     {
         if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('manage_options')||Policy::target(wp_get_current_user())) {return;}
-        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.7.4',true);
-        wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup could not be completed. Check your password and passkey, then try again.','ay-passkeys')]);
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.8.4',true);
+        wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup request failed. Reload the profile and try again.','ay-passkeys'), 'working'=>__('Confirm your passkey on your device…','ay-passkeys'), 'saving'=>__('Activating protection…','ay-passkeys')]);
     }
 }

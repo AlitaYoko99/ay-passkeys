@@ -70,7 +70,7 @@ final class StepUp
     {
         nocache_headers();
         $result=self::beginCore(wp_unslash($_POST),false);
-        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        if (is_wp_error($result)) { wp_send_json_error(['code'=>$result->get_error_code(),'message'=>$result->get_error_message()],400); return; }
         wp_send_json_success($result);
     }
 
@@ -88,7 +88,7 @@ final class StepUp
                 default=>throw new \InvalidArgumentException('Unsupported action'),
             };
             // Separate budget for outstanding verification requests.
-            if (!Throttle::reserve($user->ID,'stepup')) { throw new \RuntimeException('Throttled'); }
+            if (!Throttle::reserve($user->ID,'stepup')) { return new \WP_Error('aypk_stepup_rate_limit',__('Too many verification requests. Wait five minutes before trying again.','ay-passkeys'),['status'=>400]); }
             $rp=(string)parse_url($origin,PHP_URL_HOST);
             $rows=$store->listForUser($user->ID,$rp);
             if ($action==='credential_remove') {
@@ -131,7 +131,7 @@ final class StepUp
         if (!in_array($hook,['profile.php','settings_page_ay-passkeys'],true)||!Profile::enabled()) { return; }
         $user=wp_get_current_user();
         if (Policy::target($user)?Policy::method($user,wp_get_session_token())!=='passkey':!current_user_can('manage_options')) { return; }
-        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.7.2',true);
+        wp_enqueue_script('aypk-stepup',plugins_url('assets/stepup.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.4',true);
         wp_localize_script('aypk-stepup','aypkStepUpConfig',[
             'url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('aypk_stepup'),
             'failed'=>__('Additional passkey verification failed. No change was made.','ay-passkeys'),

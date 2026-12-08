@@ -11,7 +11,7 @@
         for(const key of ['hash','label'])if(typeof fields[key]==='string')body.set(key,fields[key]);
         const response=await fetch(cfg.url,{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',body});
         const result=await response.json();
-        if(!response.ok||!result.success)throw new Error('Verification unavailable');
+        if(!response.ok||!result.success){const error=new Error(result.data?.message||'Verification unavailable');error.code=result.data?.code||'aypk_stepup_failed';throw error;}
         const {token,options}=result.data;
         options.challenge=decode(options.challenge);
         options.allowCredentials=options.allowCredentials.map(c=>({...c,id:decode(c.id)}));
