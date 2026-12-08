@@ -99,9 +99,6 @@ try{
         assert.equal(lifecycle('snapshot'),before);
         assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
         console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');
-        await page.goto(origin+'/wp-admin/plugins.php');
-        await page.locator('tr[data-plugin="ay-passkeys/ay-passkeys.php"] a[href*="page=ay-passkeys"]').waitFor();
-        console.log('PASS: plugin list has direct Settings link');
         await page.goto('about:blank');
         await context.clearCookies();
         await login();
@@ -164,4 +161,18 @@ try{
     console.log('PASS: deactivate/reactivate preserves state and rejects password-only session');
     assert.equal(readFileSync(wp+'/wp-config.php','utf8'),config);
     console.log('PASS: entire workflow without modifying wp-config.php');
+    // Check the secondary visual shortcut last, so a UI failure cannot hide lifecycle results.
+    const plugins=await page.goto(origin+'/wp-admin/plugins.php');
+    assert.equal(plugins.status(),200);
+    assert.equal(new URL(page.url()).pathname,'/wp-admin/plugins.php');
+    const row=page.locator('tr[data-plugin="ay-passkeys/ay-passkeys.php"]');
+    await row.waitFor();
+    await row.hover();
+    const link=row.getByRole('link',{name:'Settings',exact:true});
+    console.log('Plugin row action labels: '+(await row.locator('.row-actions a').allTextContents()).join(', '));
+    assert.equal(await link.count(),1,'Expected exactly one Settings shortcut');
+    await link.click();
+    await page.waitForURL(url=>url.searchParams.get('page')==='ay-passkeys');
+    await page.getByRole('link',{name:'Manage my passkeys'}).waitFor();
+    console.log('PASS: plugin list Settings link opens AY Passkeys');
 }finally{await browser.close();}
