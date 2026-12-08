@@ -175,7 +175,7 @@ jobs:
         run: |
           cp -R examples/aypk-frontend-demo "$AYPK_FIXTURE/wordpress/wp-content/themes/"
           npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
-      - name: Custom theme subscriber login
+      - name: Custom theme subscriber login and account management
         run: node tests/e2e/frontend.mjs
       - name: Fixture errors on failure
         if: failure()

@@ -49,17 +49,31 @@ try {
  let account=JSON.parse(await page.locator('#account-result').textContent());
  assert.equal(account.protected,false);assert.equal(account.passkeyCount,0);
  console.log('PASS: cookie and REST nonce account status');
- // Provision a real browser credential via existing profile, not through the future frontend enrollment API.
- await page.goto(origin+'/wp-admin/profile.php');
- await page.waitForFunction(()=>window.aypkEnrollment);
+ // Entire credential lifecycle is now via the frontend API, not WordPress profile or direct DB activation.
  const cdp=await context.newCDPSession(page);
  await cdp.send('WebAuthn.enable');
  await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
- await page.locator('#aypk-password').fill(password);
- await page.locator('#aypk-label').fill('Frontend fixture');
- await page.locator('#aypk-register').click();
- await page.waitForFunction(()=>document.getElementById('aypk-result').textContent.includes('Passkey registered'));
- const codes=JSON.parse(fixture('protect'));
+ const call=(name,arg)=>page.evaluate(async ({name,arg})=>window.AYPasskeys[name](arg),{name,arg});
+ const nonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
+ const manage=(action,data={})=>context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action,...data},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':nonce}});
+ assert.equal((await context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action:'list'},headers:{origin,'X-AYPK-Client':'1'}})).status(),401);
+ assert.equal((await manage('personal_activate',{token:'invalid'})).status(),400);
+ const registered=await call('registerPasskey',{password,label:'Frontend fixture'});
+ assert.equal(registered.registered,true);
+ let keys=(await call('listPasskeys')).passkeys;
+ assert.equal(keys.length,1);assert.equal(keys[0].hash,registered.hash);
+ await call('renamePasskey',{password,hash:registered.hash,label:'My device'});
+ keys=(await call('listPasskeys')).passkeys;
+ assert.equal(keys[0].label,'My device');
+ console.log('PASS: subscriber enrolls, lists and renames passkey solely through frontend SDK');
+ assert.equal((await manage('personal_prepare',{password})).status(),400);
+ const preparation=await call('prepareProtection',{password});
+ assert.equal(preparation.codes.length,10);
+ assert.equal((await call('account')).protected,false);
+ const codes=preparation.codes;
+ assert.deepEqual(await call('activateProtection',{token:preparation.token}),{activated:true,reauthenticate:true});
+ assert.ok([401,403].includes((await manage('list')).status()));
+ console.log('PASS: subscriber saves backup codes and activates personal protection with fresh proof; old session invalidated');
  await page.goto('about:blank');await context.clearCookies();await visit();
  await submit();
  await page.waitForFunction(()=>window.frontendAuto===true);
@@ -81,13 +95,25 @@ try {
  await page.waitForFunction(()=>document.getElementById('account-result').textContent.includes('passkeyCount'));
  account=JSON.parse(await page.locator('#account-result').textContent());
  assert.equal(account.protected,true);assert.equal(account.passkeyCount,1);assert.equal(account.backupCodesRemaining,10);assert.equal(account.method,'passkey');
+ const newNonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
+ const protectedPost=(action,data={})=>context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action,...data},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':newNonce}});
+ assert.equal((await protectedPost('credential_change',{operation:'rename',hash:registered.hash,label:'No proof',password})).status(),400);
+ assert.equal((await protectedPost('stepup',{operation:'credential_remove',hash:registered.hash})).status(),400);
+ await call('renamePasskey',{password,hash:registered.hash,label:'Protected device'});
+ assert.equal((await call('listPasskeys')).passkeys[0].label,'Protected device');
+ console.log('PASS: protected rename needs fresh proof and last-key removal is rejected');
+ const rotated=await call('rotateBackupCodes',{password});
+ assert.equal(rotated.codes.length,10);
+ assert.notDeepEqual(rotated.codes,codes);
+ console.log('PASS: protected backup code rotation with fresh assertion');
+
  await page.goto('about:blank');await context.clearCookies();await visit();
  assert.equal((await post('finish',payload)).status(),400);
  console.log('PASS: assertion replay without pending browser cookie rejected');
  await submit();
  await page.waitForFunction(()=>window.frontendAuto===true);
  await page.locator('#backup-link').click();
- await page.locator('#backup-code').fill(codes[0]);
+ await page.locator('#backup-code').fill(rotated.codes[0]);
  await page.locator('#backup-form button').click();
  await page.locator('#signed-in').waitFor();
  await page.locator('#account-status').click();
@@ -95,4 +121,10 @@ try {
  account=JSON.parse(await page.locator('#account-result').textContent());
  assert.equal(account.method,'recovery');assert.equal(account.backupCodesRemaining,9);
  console.log('PASS: backup alternative signs in without WordPress login page and consumes one code');
+ const recoveryNonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
+ const recoveryPost=(action,data={})=>context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action,...data},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':recoveryNonce}});
+ assert.equal((await recoveryPost('list')).status(),400);
+ assert.equal((await recoveryPost('recovery_rotate',{password})).status(),400);
+ console.log('PASS: recovery session cannot list keys or rotate backup codes');
+
 } finally {await browser.close();}
