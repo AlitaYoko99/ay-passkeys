@@ -159,26 +159,31 @@ final class Recovery
     public static function generateAjax(): void
     {
         nocache_headers();
+        $result=self::generateCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function generateCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
             $user=wp_get_current_user();
-            $password=$_POST['password']??null;
+            $password=$fields['password']??null;
             $origin=Environment::origin(site_url());
             if (!Profile::enabled() || !Policy::target($user) || !is_ssl() || $origin===null
                 || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
-                || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || !check_ajax_referer('aypk_recovery','nonce',false)
+                || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_recovery','nonce',false))
                 || Policy::method($user,wp_get_session_token())!=='passkey'
                 || !is_string($password) || strlen($password)>16384) { throw new \RuntimeException('Unauthorized'); }
-            $password=wp_unslash($password);
             if (!Throttle::confirm($user,$password)) { throw new \RuntimeException('Password confirmation failed'); }
             unset($password);
-            StepUp::verify('recovery_rotate',[]);
+            StepUp::verify('recovery_rotate',[],$fields,$frontend);
             $codes=self::generate($user->ID);
             self::log($user->ID,'codes_generated');
         } catch (\Throwable $e) {
-            wp_send_json_error(['message'=>__('Unable to generate recovery codes.','ay-passkeys')],400);
-            return;
+            return new \WP_Error('aypk_recovery_failed',__('Unable to generate recovery codes.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success(['codes'=>$codes]);
+        return ['codes'=>$codes];
     }
 
     public static function renderAudit(): void

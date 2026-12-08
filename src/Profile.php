@@ -107,19 +107,19 @@ final class Profile
         ]);
     }
 
-    private static function post(string $key, int $max): string
+    private static function post(array $fields,string $key, int $max): string
     {
-        $value = $_POST[$key] ?? null;
+        $value = $fields[$key] ?? null;
         if (!is_string($value) || strlen($value) > $max) {
             throw new \InvalidArgumentException('Invalid request');
         }
-        return wp_unslash($value);
+        return $value;
     }
 
-    private static function context(): array
+    private static function context(bool $frontend): array
     {
         if (!self::enabled() || !current_user_can('read') || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST'
-            || !check_ajax_referer('aypk_enroll', 'nonce', false)) {
+            || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_enroll', 'nonce', false))) {
             throw new \RuntimeException('Not authorized');
         }
         $origin = self::origin();
@@ -151,9 +151,9 @@ final class Profile
         return hash_hmac('sha256', $origin . ':' . $id, hex2bin($secret), true);
     }
 
-    private static function confirmPassword(\WP_User $user): void
+    private static function confirmPassword(\WP_User $user,array $fields): void
     {
-        $password = self::post('password', 16384);
+        $password = self::post($fields,'password', 16384);
         $valid = Throttle::confirm($user,$password);
         unset($password);
         if (!$valid) {
@@ -163,11 +163,19 @@ final class Profile
 
     public static function begin(): void
     {
+        nocache_headers();
+        $result=self::beginCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function beginCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            [$origin, $user, $binding, $store] = self::context();
-            self::confirmPassword($user);
+            [$origin, $user, $binding, $store] = self::context($frontend);
+            self::confirmPassword($user,$fields);
             if (Login::target($user) && Policy::method($user,wp_get_session_token())==='passkey') {
-                StepUp::verify('credential_add',[]);
+                StepUp::verify('credential_add',[],$fields,$frontend);
             }
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 if (!$store->install()) {
@@ -185,25 +193,32 @@ final class Profile
             $options = Registration::options($origin, self::handle($user->ID, $origin), $user->user_login, $user->display_name, $exclude);
             $issued = $store->issue($user->ID, $binding, 'register', $options);
         } catch (\Throwable $e) {
-            wp_send_json_error(['message' => __('Unable to begin registration.', 'ay-passkeys')], 400);
-            return;
+            return new \WP_Error('aypk_begin_failed',__('Unable to begin registration.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success($issued);
+        return $issued;
     }
 
     public static function finish(): void
     {
+        nocache_headers();
+        $result=self::finishCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function finishCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            [$origin, $user, $binding, $store] = self::context();
+            [$origin, $user, $binding, $store] = self::context($frontend);
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing schema');
             }
-            $options = $store->consume($user->ID, $binding, 'register', self::post('token', 100));
+            $options = $store->consume($user->ID, $binding, 'register', self::post($fields,'token', 100));
             if ($options === null || !hash_equals(Storage::encode(self::handle($user->ID, $origin)), $options['user']['id'] ?? '')) {
                 throw new \RuntimeException('Invalid or expired registration');
             }
-            $result = Registration::verify($origin, $options, self::post('credential', 262144));
-            $label = sanitize_text_field(self::post('label', 400));
+            $result = Registration::verify($origin, $options, self::post($fields,'credential', 262144));
+            $label = sanitize_text_field(self::post($fields,'label', 400));
             if ($label === '' || strlen($label) > 100) {
                 $label = 'Passkey';
             }
@@ -218,39 +233,46 @@ final class Profile
             });
             if (Login::target($user)) { Recovery::log($user->ID,Policy::method($user,wp_get_session_token())==='recovery'?'replacement_enrolled':'credential_added'); }
         } catch (\Throwable $e) {
-            wp_send_json_error(['message' => __('Registration could not be completed.', 'ay-passkeys')], 400);
-            return;
+            return new \WP_Error('aypk_finish_failed',__('Registration could not be completed.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success(['registered' => true, 'hash' => hash('sha256', $result['id']), 'label' => $label, 'created' => self::date(time())]);
+        return ['registered' => true, 'hash' => hash('sha256', $result['id']), 'label' => $label, 'created' => self::date(time())];
     }
 
     public static function manage(): void
     {
+        nocache_headers();
+        $result=self::manageCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function manageCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            [$origin, $user, $binding, $store] = self::context();
+            [$origin, $user, $binding, $store] = self::context($frontend);
             $protected=Login::target($user);
             if ($protected && Policy::method($user,wp_get_session_token())!=='passkey') { throw new \RuntimeException('Protected management requires passkey'); }
             if ((int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing schema');
             }
-            self::confirmPassword($user);
+            self::confirmPassword($user,$fields);
             $rp = (string) parse_url($origin, PHP_URL_HOST);
-            $hash = self::post('hash', 64);
-            $operation = self::post('operation', 16);
-            $data=$store->locked($user->ID,static function() use($store,$user,$protected,$binding,$rp,$hash,$operation): array {
+            $hash = self::post($fields,'hash', 64);
+            $operation = self::post($fields,'operation', 16);
+            $data=$store->locked($user->ID,static function() use($store,$user,$protected,$binding,$rp,$hash,$operation,$fields,$frontend): array {
                 $fresh=get_user_by('id',$user->ID);
                 if (!$fresh instanceof \WP_User || !hash_equals($binding,Policy::flowBinding($fresh,wp_get_session_token()))
                     || $protected!==Policy::target($fresh)) { throw new \RuntimeException('Management context changed'); }
                 if ($operation==='rename') {
-                    $label=sanitize_text_field(self::post('label',400));
-                    if ($protected) { StepUp::verify('credential_rename',[$hash,$label]); }
+                    $label=sanitize_text_field(self::post($fields,'label',400));
+                    if ($protected) { StepUp::verify('credential_rename',[$hash,$label],$fields,$frontend); }
                     if (!$store->rename($user->ID,$rp,$hash,$label)) { throw new \RuntimeException('Rename failed'); }
                     Recovery::log($user->ID,'credential_renamed');
                     return ['label'=>$label];
                 }
                 if ($operation==='remove') {
                     if ($protected) {
-                        $proof=StepUp::verify('credential_remove',[$hash]);
+                        $proof=StepUp::verify('credential_remove',[$hash],$fields,$frontend);
                         if (hash_equals($hash,$proof) || !$store->removeKeepingLast($user->ID,$rp,$hash)) {
                             throw new \RuntimeException('A different remaining credential is required');
                         }
@@ -261,16 +283,15 @@ final class Profile
                         update_user_meta($user->ID,'aypk_dev_role_epoch',bin2hex(random_bytes(32)));
                         \WP_Session_Tokens::get_instance($user->ID)->destroy_all();
                         $store->revokeChallenges($user->ID);
-                        return ['removed'=>true,'redirect'=>wp_login_url(admin_url('profile.php'))];
+                        return $frontend ? ['removed'=>true,'reauthenticate'=>true] : ['removed'=>true,'redirect'=>wp_login_url(admin_url('profile.php'))];
                     }
                     return ['removed'=>true];
                 }
                 throw new \InvalidArgumentException('Invalid operation');
             });
         } catch (\Throwable $e) {
-            wp_send_json_error(['message' => __('Unable to manage passkey.', 'ay-passkeys')], 400);
-            return;
+            return new \WP_Error('aypk_manage_failed',__('Unable to manage passkey.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success($data);
+        return $data;
     }
 }

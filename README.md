@@ -1,4 +1,4 @@
-# AY Passkeys v0.8.1 – preview
+# AY Passkeys v0.8.2 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
@@ -17,4 +17,4 @@ Build using `bash tools/build.sh` (locked Composer dependencies and scoped runti
 Upload the new ZIP and choose Replace current with uploaded. Do not delete the old plugin first. Existing credentials, backup codes and protection settings are retained. The plugin's Settings link is available on the Plugins page. Deactivation temporarily disables protection without removing stored account data; reactivation restores it. Keep your backup codes and server access available.
 
 ## Custom frontend
-See [Frontend SDK v1](docs/frontend-sdk.md). Opt-in same-origin login and read-only account status; custom enrollment and management follow in a separate iteration.
+See [Frontend SDK v1](docs/frontend-sdk.md). Opt-in same-origin login, account status, passkey management, personal activation and backup-code rotation.

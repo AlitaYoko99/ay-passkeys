@@ -23,9 +23,20 @@ final class Frontend
         return true;
     }
 
+    /** The REST cookie authentication layer must have validated the wp_rest nonce. */
+    public static function authenticated(): bool
+    {
+        $user=wp_get_current_user();
+        $nonce=$_SERVER['HTTP_X_WP_NONCE']??'';
+        return self::enabled() && $user->exists() && user_can($user,'read')
+            && (int)wp_validate_auth_cookie('','logged_in')===$user->ID
+            && is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')!==false
+            && (!Policy::target($user) || Policy::verified($user,wp_get_session_token()));
+    }
+
     public static function register(): void
     {
-        foreach (['/login/begin'=>'begin','/login/finish'=>'finish','/account'=>'account'] as $route=>$method) {
+        foreach (['/login/begin'=>'begin','/login/finish'=>'finish','/account'=>'account','/account/manage'=>'manage'] as $route=>$method) {
             register_rest_route('ay-passkeys/v1',$route,[
                 'methods'=>'POST','permission_callback'=>[self::class,'permission'],'callback'=>[self::class,$method],
             ]);
@@ -97,14 +108,57 @@ final class Frontend
         }
     }
 
+    public static function manage(\WP_REST_Request $request): \WP_REST_Response
+    {
+        if (!self::authenticated()) {
+            return self::response(new \WP_Error('aypk_session_required',__('Sign in first.','ay-passkeys'),['status'=>401]));
+        }
+        try {
+            $fields=self::body($request);
+            $operation=$fields['action']??'';
+            // No supplied user ID is ever accepted; the current session owns every operation.
+            $value=match($operation) {
+                'list'=>self::credentials(),
+                'stepup'=>StepUp::beginCore($fields,true),
+                'enroll_begin'=>Profile::beginCore($fields,true),
+                'enroll_finish'=>Profile::finishCore($fields,true),
+                'credential_change'=>Profile::manageCore($fields,true),
+                'personal_prepare'=>Onboarding::prepareCore($fields,true),
+                'personal_activate'=>Onboarding::activateCore($fields,true),
+                'recovery_rotate'=>Recovery::generateCore($fields,true),
+                default=>throw new \InvalidArgumentException('Unknown action'),
+            };
+            return self::response($value);
+        } catch (\Throwable $e) {
+            return self::response(new \WP_Error('aypk_management_failed',__('Account operation unavailable.','ay-passkeys'),['status'=>400]));
+        }
+    }
+
+    private static function credentials(): array
+    {
+        $user=wp_get_current_user();
+        if (Policy::target($user) && Policy::method($user,wp_get_session_token())!=='passkey') {
+            throw new \RuntimeException('Passkey session required');
+        }
+        $rows=[];
+        if ((int)get_option('aypk_dev_schema',0)===Storage::VERSION) {
+            global $wpdb;
+            $rows=(new Storage($wpdb))->listForUser($user->ID,(string)parse_url(site_url(),PHP_URL_HOST));
+        }
+        return ['passkeys'=>array_map(static fn(array $row):array=>[
+            'hash'=>$row['credential_hash'],'label'=>$row['label'],'createdAt'=>(int)$row['created_at'],
+        ],$rows)];
+    }
+
     public static function enqueue(): void
     {
         if (!self::enabled()) { return; }
-        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.1',true);
+        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.2',true);
         wp_localize_script('aypk-frontend','aypkFrontendConfig',[
             'begin'=>rest_url('ay-passkeys/v1/login/begin'),
             'finish'=>rest_url('ay-passkeys/v1/login/finish'),
             'account'=>rest_url('ay-passkeys/v1/account'),
+            'manage'=>rest_url('ay-passkeys/v1/account/manage'),
             'nonce'=>is_user_logged_in()?wp_create_nonce('wp_rest'):'',
         ]);
     }

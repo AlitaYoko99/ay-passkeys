@@ -5,15 +5,15 @@ namespace AY\Passkeys;
 /** A new WebAuthn assertion for one exact sensitive operation, not a reusable session elevation. */
 final class StepUp
 {
-    private static function context(string $action): array
+    private static function context(string $action,bool $frontend): array
     {
         $user=wp_get_current_user();
         $session=wp_get_session_token();
         $origin=Environment::origin(site_url());
         $bootstrap=$action==='personal_setup' && !Policy::target($user)
-            && user_can($user,'manage_options') && strlen($session)>=32
+            && user_can($user,$frontend?'read':'manage_options') && strlen($session)>=32
             && (int)wp_validate_auth_cookie('','logged_in')===$user->ID;
-        if (!Profile::enabled() || !$user->exists()
+        if (!Profile::enabled() || !$user->exists() || ($frontend && !Frontend::authenticated())
             || (!$bootstrap && (!Policy::target($user) || Policy::method($user,$session)!=='passkey'))
             || !is_ssl() || $origin===null
             || $origin!==Environment::origin(admin_url()) || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
@@ -26,11 +26,11 @@ final class StepUp
         return [$user,$session,$origin,new Storage($wpdb)];
     }
 
-    private static function field(string $key,int $max): string
+    private static function field(array $fields,string $key,int $max): string
     {
-        $value=$_POST[$key]??null;
+        $value=$fields[$key]??null;
         if (!is_string($value)||strlen($value)>$max) { throw new \InvalidArgumentException('Invalid step-up field'); }
-        return wp_unslash($value);
+        return $value;
     }
 
     public static function roles(): array
@@ -47,14 +47,14 @@ final class StepUp
         return $roles;
     }
 
-    public static function credentialPayload(string $operation): array
+    public static function credentialPayload(string $operation,array $fields): array
     {
         if ($operation==='credential_add') { return []; }
-        $hash=self::field('hash',64);
+        $hash=self::field($fields,'hash',64);
         if (!preg_match('/^[a-f0-9]{64}$/D',$hash)) { throw new \InvalidArgumentException('Invalid credential identifier'); }
         if ($operation==='credential_remove') { return [$hash]; }
         if ($operation==='credential_rename') {
-            $label=sanitize_text_field(self::field('label',400));
+            $label=sanitize_text_field(self::field($fields,'label',400));
             if ($label===''||strlen($label)>100) { throw new \InvalidArgumentException('Invalid label'); }
             return [$hash,$label];
         }
@@ -69,15 +69,22 @@ final class StepUp
     public static function begin(): void
     {
         nocache_headers();
+        $result=self::beginCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function beginCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            if (!check_ajax_referer('aypk_stepup','nonce',false)) { throw new \RuntimeException('Invalid nonce'); }
-            $action=self::field('operation',32);
-            [$user,$session,$origin,$store]=self::context($action);
+            if ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_stepup','nonce',false)) { throw new \RuntimeException('Invalid nonce'); }
+            $action=self::field($fields,'operation',32);
+            [$user,$session,$origin,$store]=self::context($action,$frontend);
             $payload=match($action) {
                 'recovery_rotate'=>[],
-                'personal_setup'=>!Policy::target($user)&&current_user_can('manage_options')?[]:throw new \RuntimeException('Not authorized'),
-                'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action),
-                'policy_save'=>current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
+                'personal_setup'=>!Policy::target($user)&&current_user_can($frontend?'read':'manage_options')?[]:throw new \RuntimeException('Not authorized'),
+                'credential_add','credential_remove','credential_rename'=>self::credentialPayload($action,$fields),
+                'policy_save'=>!$frontend&&current_user_can('manage_options')?self::roles():throw new \RuntimeException('Not authorized'),
                 default=>throw new \InvalidArgumentException('Unsupported action'),
             };
             // Separate budget for outstanding verification requests.
@@ -92,20 +99,20 @@ final class StepUp
             $store->purgeExpired();
             $issued=$store->issue($user->ID,self::binding($user,$session,$action,$payload),'stepup',$options);
         } catch (\Throwable $e) {
-            wp_send_json_error(['message'=>__('Additional verification unavailable.','ay-passkeys')],400);
-            return;
+            return new \WP_Error('aypk_stepup_failed',__('Additional verification unavailable.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success($issued);
+        return $issued;
     }
 
     /** Invoke only inside the separately authorized operation endpoint. */
-    public static function verify(string $action,array $payload): string
+    public static function verify(string $action,array $payload,?array $fields=null,bool $frontend=false): string
     {
-        [$user,$session,$origin,$store]=self::context($action);
+        $fields??=wp_unslash($_POST);
+        [$user,$session,$origin,$store]=self::context($action,$frontend);
         $binding=self::binding($user,$session,$action,$payload);
-        $options=$store->consume($user->ID,$binding,'stepup',self::field('stepup_token',100));
+        $options=$store->consume($user->ID,$binding,'stepup',self::field($fields,'stepup_token',100));
         if ($options===null) { throw new \RuntimeException('Missing or expired action proof'); }
-        $json=self::field('stepup_credential',262144);
+        $json=self::field($fields,'stepup_credential',262144);
         $raw=Assertion::id($json);
         $rp=(string)parse_url($origin,PHP_URL_HOST);
         $record=$store->find($user->ID,$raw,$rp);

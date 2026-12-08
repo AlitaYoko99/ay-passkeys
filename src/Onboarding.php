@@ -5,16 +5,16 @@ namespace AY\Passkeys;
 /** First-run personal protection. No other administrator or role selection required. */
 final class Onboarding
 {
-    private static function context(): array
+    private static function context(bool $frontend): array
     {
         $user=wp_get_current_user();
         $session=wp_get_session_token();
         $origin=Environment::origin(site_url());
-        if (!Profile::enabled() || !current_user_can('manage_options') || Policy::target($user)
+        if (!Profile::enabled() || !current_user_can($frontend?'read':'manage_options') || Policy::target($user)
             || !$user->exists() || strlen($session)<32 || (int)wp_validate_auth_cookie('','logged_in')!==$user->ID
             || !is_ssl() || $origin===null || $origin!==Environment::origin(admin_url())
             || ($_SERVER['REQUEST_METHOD']??'')!=='POST' || ($_SERVER['HTTP_ORIGIN']??'')!==$origin
-            || !check_ajax_referer('aypk_personal','nonce',false)
+            || ($frontend ? !Frontend::authenticated() : !check_ajax_referer('aypk_personal','nonce',false))
             || (int)get_option('aypk_dev_schema',0)!==Storage::VERSION) {
             throw new \RuntimeException('Setup unavailable');
         }
@@ -22,22 +22,29 @@ final class Onboarding
         return [$user,$session,$origin,new Storage($wpdb)];
     }
 
-    private static function field(string $key,int $max): string
+    private static function field(array $fields,string $key,int $max): string
     {
-        $value=$_POST[$key]??null;
+        $value=$fields[$key]??null;
         if (!is_string($value)||strlen($value)>$max) { throw new \InvalidArgumentException('Invalid field'); }
-        return wp_unslash($value);
+        return $value;
     }
 
     public static function prepare(): void
     {
         nocache_headers();
+        $result=self::prepareCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function prepareCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            [$user,$session,$origin,$store]=self::context();
-            if (!Throttle::confirm($user,self::field('password',16384))) { throw new \RuntimeException('Password confirmation failed'); }
-            $data=$store->locked($user->ID,static function() use($user,$session,$origin,$store):array {
+            [$user,$session,$origin,$store]=self::context($frontend);
+            if (!Throttle::confirm($user,self::field($fields,'password',16384))) { throw new \RuntimeException('Password confirmation failed'); }
+            $data=$store->locked($user->ID,static function() use($user,$session,$origin,$store,$fields,$frontend):array {
                 if (Policy::target($user)) { throw new \RuntimeException('Already protected'); }
-                StepUp::verify('personal_setup',[]);
+                StepUp::verify('personal_setup',[],$fields,$frontend);
                 $codes=Recovery::generate($user->ID);
                 $store->revokeChallenges($user->ID);
                 $issued=$store->issue($user->ID,Policy::flowBinding($user,$session),'stepup',['personal_activation'=>true,'recovery_digest'=>Recovery::fingerprint($user->ID)]);
@@ -45,17 +52,24 @@ final class Onboarding
                 return ['codes'=>$codes,'token'=>$issued['token']];
             });
         } catch (\Throwable $e) {
-            wp_send_json_error(['message'=>__('Setup could not be completed. Protection is unchanged.','ay-passkeys')],400);return;
+            return new \WP_Error('aypk_personal_prepare_failed',__('Setup could not be completed. Protection is unchanged.','ay-passkeys'),['status'=>400]);
         }
-        wp_send_json_success($data);
+        return $data;
     }
 
     public static function activate(): void
     {
         nocache_headers();
+        $result=self::activateCore(wp_unslash($_POST),false);
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success($result);
+    }
+
+    public static function activateCore(array $fields,bool $frontend): array|\WP_Error
+    {
         try {
-            [$user,$session,$origin,$store]=self::context();
-            $token=self::field('token',100);
+            [$user,$session,$origin,$store]=self::context($frontend);
+            $token=self::field($fields,'token',100);
             $store->locked($user->ID,static function() use($user,$session,$origin,$store,$token):void {
                 $options=$store->consume($user->ID,Policy::flowBinding($user,$session),'stepup',$token);
                 if (($options['personal_activation']??false)!==true
@@ -69,10 +83,10 @@ final class Onboarding
                 Recovery::log($user->ID,'personal_enabled');
             });
         } catch (\Throwable $e) {
-            wp_send_json_error(['message'=>__('Setup expired or changed. Please start again.','ay-passkeys')],400);return;
+            return new \WP_Error('aypk_personal_activate_failed',__('Setup expired or changed. Please start again.','ay-passkeys'),['status'=>400]);
         }
         wp_clear_auth_cookie();
-        wp_send_json_success(['redirect'=>wp_login_url(admin_url('profile.php'))]);
+        return $frontend?['activated'=>true,'reauthenticate'=>true]:['redirect'=>wp_login_url(admin_url('profile.php'))];
     }
 
     public static function render(\WP_User $user): void

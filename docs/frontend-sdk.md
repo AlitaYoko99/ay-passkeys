@@ -1,4 +1,4 @@
-# AY Passkeys Frontend SDK v1 – 0.8.1 preview
+# AY Passkeys Frontend SDK v1 – 0.8.2 preview
 
 ## Enable from the theme or an integration plugin
 
@@ -31,4 +31,18 @@ For custom recovery UI, call beginLogin({username,password}), then confirmPasske
 
 REST: POST ay-passkeys/v1/login/begin, /login/finish, /account, JSON body and X-AYPK-Client: 1, exact Origin, HTTPS, no-store. Account requires WP cookie + X-WP-Nonce. Use rest_url() (supports non-pretty permalinks). No public cross-origin support. No arbitrary redirect parameter. The theme chooses a trusted local destination. Standard WordPress authentication hooks remain in use; custom SSO/registration restrictions must be tested by integrators. No promise of compatibility with arbitrary authentication plugins. Existing core login protections apply; additional generic frontend-specific abuse limits for unprotected accounts are not yet provided.
 
-**Scope:** login with password/passkey or backup code, unprotected normal login, read-only account status. Frontend enrollment/rename/revoke/activation/code rotation APIs are NOT available yet. Existing WP-native management remains. Preview for testing, not independently security-audited.
+## Account management (v0.8.2)
+After login reload the page for a current cookie-bound REST nonce. The same frontend opt-in applies. All operations address only the current user (including Subscriber); no user ID parameter. Password is the existing WP password. The SDK automatically obtains operation-bound fresh assertions when required.
+```javascript
+const {passkeys} = await AYPasskeys.listPasskeys(); // hash, label, createdAt (Unix seconds)
+await AYPasskeys.registerPasskey({password, label: 'My device'});
+const {codes, token} = await AYPasskeys.prepareProtection({password});
+// Display/save codes locally. Only after explicit user confirmation:
+await AYPasskeys.activateProtection({token}); // activated, reauthenticate
+// Render your own login screen and reload after successful login.
+await AYPasskeys.renamePasskey({hash, label: 'New name', password});
+const result = await AYPasskeys.removePasskey({hash, password});
+// If result.reauthenticate, render your login again; all prior sessions are revoked.
+const {codes: newCodes} = await AYPasskeys.rotateBackupCodes({password});
+```
+The last protected key cannot be removed. Revocation needs a different remaining authenticator. Recovery sessions may enroll replacement keys but not list/manage keys or rotate codes; account counts remain available. New code batches replace old codes; show once, never log/cache/persist them in browser storage. Each WebAuthn method accepts an optional AbortSignal. Do not send overlapping operations. REST POST /account/manage JSON action: list, stepup (operation and optional hash/label), enroll_begin, enroll_finish, credential_change, personal_prepare, personal_activate, recovery_rotate. All require same-origin HTTPS, X-AYPK-Client: 1, cookie + X-WP-Nonce. Operation proof fields are stepup_token and stepup_credential. The SDK handles these automatically. Use the returned reauthenticate flag, not WP admin navigation. No WordPress account creation API; site retains its signup flow. Personal protection cannot yet be disabled via API; role policy remains admin-only. Preview, not independently audited.
