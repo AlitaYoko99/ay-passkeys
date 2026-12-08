@@ -9,4 +9,13 @@ if ($operation==='setup') {
     if(is_wp_error($id)){throw new RuntimeException('Subscriber creation failed');}
     echo 'ready';exit;
 }
+if ($operation==='reset-budget') {
+    $user=get_user_by('login','aypk-member');
+    if (!$user instanceof WP_User) { throw new RuntimeException('Missing fixture member'); }
+    global $wpdb;
+    foreach(['aypk_limits','aypk_stepup_limits'] as $suffix) {
+        $wpdb->delete($wpdb->prefix.$suffix,['user_id'=>$user->ID],['%d']);
+    }
+    echo 'reset';exit;
+}
 throw new RuntimeException('Unknown operation');

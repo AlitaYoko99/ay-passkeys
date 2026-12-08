@@ -95,6 +95,8 @@ try {
  await page.waitForFunction(()=>document.getElementById('account-result').textContent.includes('passkeyCount'));
  account=JSON.parse(await page.locator('#account-result').textContent());
  assert.equal(account.protected,true);assert.equal(account.passkeyCount,1);assert.equal(account.backupCodesRemaining,10);assert.equal(account.method,'passkey');
+ // This compressed CI sequence exceeds a normal five-minute confirmation budget.
+ assert.equal(fixture('reset-budget'),'reset');
  const newNonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
  const protectedPost=(action,data={})=>context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action,...data},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':newNonce}});
  assert.equal((await protectedPost('credential_change',{operation:'rename',hash:registered.hash,label:'No proof',password})).status(),400);
