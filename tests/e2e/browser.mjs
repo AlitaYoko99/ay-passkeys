@@ -12,6 +12,11 @@ let count = 0;
 const pass = name => { count++; console.log('PASS: ' + name); };
 try {
     const context = await browser.newContext({ignoreHTTPSErrors: true});
+    await context.route('**/wp-admin/admin-ajax.php',route=>{
+        const req=route.request(),body=new URLSearchParams(req.postData()||'');
+        if(body.get('action')==='aypk_enroll_begin'){body.set('setup','0');return route.continue({postData:body.toString()});}
+        return route.continue();
+    });
     await context.addInitScript(()=>{
         if(!navigator.credentials)return;
         const original=navigator.credentials.get.bind(navigator.credentials);

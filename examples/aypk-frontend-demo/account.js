@@ -74,9 +74,9 @@
     if(!$('signed-in'))return;
     let state=null,operation=null,pendingToken='',busy=false,refreshGeneration=0;
     const dialog=$('operation-dialog'),message=$('account-message'),codes=$('display-codes');
-    const clearCodes=()=>{codes.textContent='';pendingToken='';$('codes-panel').hidden=true;$('codes-saved').checked=false;$('activate-protection').disabled=true;};
+    const clearCodes=()=>{codes.textContent='';pendingToken='';$('codes-panel').hidden=true;$('activate-protection').disabled=true;if(state){$('keys-panel').hidden=!!pendingToken;$('setup-panel').hidden=!!pendingToken||state.protected||state.passkeyCount===0;}};
     const displayCodes=(values,token='')=>{
-        clearCodes();codes.textContent=values.join('\n');pendingToken=token;$('activation-controls').hidden=!token;$('codes-panel').hidden=false;
+        clearCodes();codes.textContent=values.join('\n');pendingToken=token;$('activate-protection').disabled=!token;$('activation-controls').hidden=!token;$('codes-panel').hidden=false;
         $('codes-panel').scrollIntoView({block:'nearest'});
     };
     const reauth=()=>{clearCodes();location.reload();};
@@ -131,15 +131,16 @@
         $('operation-password').value='';$('operation-message').textContent='Confirm on your device if requested…';
         try{
             let result;
-            if(kind==='add')result=await api.registerPasskey({password,label});
+            if(kind==='add')result=await api.registerPasskey({password,label,setup:true});
             else if(kind==='rename')result=await api.renamePasskey({password,label,hash:key.hash});
             else if(kind==='remove')result=await api.removePasskey({password,hash:key.hash});
             else if(kind==='prepare')result=await api.prepareProtection({password});
             else if(kind==='rotate')result=await api.rotateBackupCodes({password});
             dialog.close();
             if(result.reauthenticate){reauth();return;}
-            if(result.codes)displayCodes(result.codes,result.token||'');
-            else {clearCodes();message.textContent=kind==='add'?'Passkey registered.':kind==='rename'?'Passkey renamed.':'Passkey removed.';}
+            if(result.setup)displayCodes(result.setup.codes,result.setup.token);
+            else if(result.codes)displayCodes(result.codes,result.token||'');
+            else {clearCodes();message.textContent=result.setupError|| (kind==='add'?'Passkey registered.':kind==='rename'?'Passkey renamed.':'Passkey removed.');}
             try{await refresh();}catch(e){message.textContent=describe(e);}
         }catch(e){$('operation-message').textContent=describe(e);}
         finally{busy=false;$('operation-submit').disabled=false;$('operation-cancel').disabled=false;}
@@ -148,9 +149,8 @@
     $('prepare-protection').addEventListener('click',()=>open('prepare'));
     $('rotate-codes').addEventListener('click',()=>open('rotate'));
     $('close-codes').addEventListener('click',()=>{if(!busy)clearCodes();});
-    $('codes-saved').addEventListener('change',()=>{$('activate-protection').disabled=!pendingToken||!$('codes-saved').checked;});
     $('activate-protection').addEventListener('click',async()=>{
-        if(busy||!pendingToken||!$('codes-saved').checked)return;
+        if(busy||!pendingToken)return;
         busy=true;$('activate-protection').disabled=true;
         try{await api.activateProtection({token:pendingToken});reauth();}
         catch(e){clearCodes();message.textContent=describe(e);}

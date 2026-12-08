@@ -44,7 +44,8 @@ try{
     await cdp.send('WebAuthn.enable');
     await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
     assert.equal(await page.locator('#aypk-personal-actions').isVisible(),false);
-    assert.equal(await page.locator('#aypk-personal-prerequisite').isVisible(),true);
+    const legacy=process.env.AYPK_UPGRADE_BASELINE==='1';
+    if(legacy)assert.equal(await page.locator('#aypk-personal-prerequisite').isVisible(),true);
     await page.locator('#aypk-password').fill(password);
     await page.locator('#aypk-label').fill('My passkey');
     await page.locator('#aypk-register').click();
@@ -59,8 +60,15 @@ try{
     assert.equal((await post('aypk_personal_activate',{token:'invalid'})).status(),400);
     assert.equal((await post('aypk_personal_prepare',{password})).status(),400);
     console.log('PASS: personal activation and code generation require valid proof');
-    await page.locator('#aypk-personal-password').fill(password);
-    await page.locator('#aypk-personal-prepare').click();
+    if(legacy){
+        await page.locator('#aypk-personal-password').fill(password);
+        await page.locator('#aypk-personal-prepare').click();
+    }else{
+        assert.equal(await page.locator('#aypk-personal-confirm').isVisible(),true);
+        assert.equal(await page.locator('#aypk-personal-resume').isVisible(),false);
+        assert.equal(await page.locator('#aypk-enrollment').isVisible(),false);
+        console.log('PASS: first registration automatically returns backup codes without second password or assertion');
+    }
     await page.locator('#aypk-personal-confirm').waitFor();
     const codes=(await page.locator('#aypk-personal-codes').textContent()).trim().split('\n');
     assert.equal(codes.length,10);assert.equal(new Set(codes).size,10);
@@ -72,10 +80,10 @@ try{
     assert.equal(readBackup(await savedFile.path(),'utf8'),codes.join('\n')+'\n');
     await savedFile.delete();
     console.log('PASS: backup download contains exactly the displayed codes');
-    assert.equal(await page.locator('#aypk-personal-activate').isDisabled(),true);
+    assert.equal(await page.locator('#aypk-personal-activate').isDisabled(),legacy);
     assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),200);
     console.log('PASS: recovery codes are shown before protection is enabled');
-    await page.locator('#aypk-personal-saved').check();
+    if(legacy)await page.locator('#aypk-personal-saved').check();
     await page.locator('#aypk-personal-activate').click();
     await page.waitForURL(url=>url.pathname.endsWith('/wp-login.php'));
     await login();
@@ -95,7 +103,7 @@ try{
     if(process.env.AYPK_UPGRADE_BASELINE==='1'){
         const before=lifecycle('snapshot');
         assert.match(before,/^[0-9a-f]{64}$/);
-        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.4-development.zip'));
+        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.5-development.zip'));
         assert.equal(lifecycle('snapshot'),before);
         assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
         console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');

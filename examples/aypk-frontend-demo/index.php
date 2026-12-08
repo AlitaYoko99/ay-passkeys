@@ -8,7 +8,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <main class="shell">
 <header class="brand"><span class="eyebrow">AY PASSKEYS · REFERENCE THEME</span><h1>My account</h1></header>
 <?php if (!$available): ?>
-<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.3 or later on an HTTPS single-site installation.</p></section>
+<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.5 or later on an HTTPS single-site installation.</p></section>
 <?php elseif (is_user_logged_in()): ?>
 <p id="signed-in">Signed in as <?php echo esc_html(wp_get_current_user()->user_login); ?></p>
 <section class="panel" aria-labelledby="security-heading">
@@ -24,7 +24,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 </section>
 <section class="panel" id="setup-panel" hidden>
 <h2>Protect your account</h2><p>Save your backup codes before turning on passkey protection.</p>
-<button type="button" id="prepare-protection">Create backup codes</button>
+<button type="button" id="prepare-protection">Continue setup</button>
 </section>
 <section class="panel" id="rotation-panel" hidden>
 <h2>Backup codes</h2><p id="backup-count"></p><p>Creating new codes invalidates all previous codes.</p>
@@ -34,7 +34,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <h2>Save your backup codes</h2><p>These codes are shown only once. Keep them somewhere safe.</p>
 <pre id="display-codes"></pre>
 <button type="button" class="secondary" id="copy-codes">Copy</button> <button type="button" class="secondary" id="download-codes">Download</button>
-<div id="activation-controls" hidden><label class="check"><input type="checkbox" id="codes-saved"> I have saved my backup codes.</label><button type="button" id="activate-protection" disabled>Activate protection</button></div>
+<div id="activation-controls" hidden><p>Save these codes before activating your passkey.</p><button type="button" id="activate-protection" disabled>Activate Passkey</button></div>
 <button type="button" class="quiet" id="close-codes">Close</button>
 </section>
 <p id="account-message" role="status" aria-live="polite"></p>
