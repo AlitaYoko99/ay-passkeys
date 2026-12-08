@@ -166,5 +166,18 @@ try {
  assert.equal(await page.locator('#key-list li strong').textContent(),'Replacement device');
  assert.equal(await page.locator('#key-list [data-action=remove]').isDisabled(),true);
  console.log('PASS: original lost key revoked with remaining device; reauthentication and last-key UI guard verified');
+ assert.equal(fixture('reset-budget'),'reset');
+ const currentNonce=await page.evaluate(()=>window.aypkFrontendConfig.nonce);
+ const deny=await context.request.post((new URL(cfg.account)).href.replace(/account$/,'account/manage'),{data:{action:'personal_disable',password},headers:{origin,'X-AYPK-Client':'1','X-WP-Nonce':currentNonce}});
+ assert.equal(deny.status(),400);
+ await operate(page.locator('#disable-protection'));
+ await page.locator('#custom-login').waitFor();
+ await submit();
+ await page.locator('#signed-in').waitFor();
+ await page.waitForFunction(()=>document.getElementById('account-result')?.dataset.protected==='false');
+ account=await call('account');
+ assert.equal(account.personal,false);assert.equal(account.protected,false);assert.equal(account.passkeyCount,1);
+ assert.equal(await page.locator('#disable-panel').isVisible(),false);
+ console.log('PASS: frontend personal disable requires proof, signs out, retains credential and restores password-only login');
 
 } finally {await browser.close();}

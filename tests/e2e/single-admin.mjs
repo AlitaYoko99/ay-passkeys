@@ -103,7 +103,7 @@ try{
     if(process.env.AYPK_UPGRADE_BASELINE==='1'){
         const before=lifecycle('snapshot');
         assert.match(before,/^[0-9a-f]{64}$/);
-        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.5-development.zip'));
+        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.6-development.zip'));
         assert.equal(lifecycle('snapshot'),before);
         assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
         console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');
@@ -183,4 +183,19 @@ try{
     await page.waitForURL(url=>url.searchParams.get('page')==='ay-passkeys');
     await page.getByRole('link',{name:'Manage my passkeys'}).waitFor();
     console.log('PASS: plugin list Settings link opens AY Passkeys');
+    await page.goto(origin+'/wp-admin/profile.php');
+    const disable=page.locator('#aypk-disable');
+    await disable.waitFor();
+    const denied=await context.request.post(origin+'/wp-admin/admin-ajax.php',{form:{action:'aypk_personal_disable',nonce:await disable.getAttribute('data-nonce'),password},headers:{origin}});
+    assert.equal(denied.status(),400);
+    await page.locator('#aypk-disable-password').fill(password);
+    await page.locator('#aypk-disable-button').click();
+    await page.waitForURL(url=>url.pathname.endsWith('/wp-login.php'));
+    await login();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    await page.goto(origin+'/wp-admin/profile.php');
+    assert.equal(await page.locator('#aypk-list tr[data-aypk-id]').count(),1);
+    assert.equal(await page.locator('#aypk-disable').count(),0);
+    await page.locator('#aypk-personal-resume').waitFor();
+    console.log('PASS: personal disable requires fresh proof, password-only login restored, passkey retained');
 }finally{await browser.close();}

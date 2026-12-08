@@ -92,6 +92,7 @@
         $('recovery-note').hidden=!recovery;
         $('keys-panel').hidden=!!pendingToken;$('setup-panel').hidden=!!pendingToken||state.protected||state.passkeyCount===0;
         $('rotation-panel').hidden=!state.protected||recovery;
+        $('disable-panel').hidden=!state.canDeactivate;
         $('backup-count').textContent=state.backupCodesRemaining+' unused backup codes';
         const list=$('key-list');list.replaceChildren();list.hidden=recovery;$('no-keys').hidden=recovery||state.passkeyCount!==0;
         $('add-key').textContent=recovery?'Add replacement passkey':'Add passkey';
@@ -116,8 +117,8 @@
     const open=(kind,key=null)=>{
         if(busy||dialog.open||!state)return;
         operation={kind,key};$('operation-message').textContent='';
-        $('operation-title').textContent=({add:'Add passkey',rename:'Rename passkey',remove:'Remove passkey',prepare:'Create backup codes',rotate:'Replace backup codes'})[kind];
-        $('operation-description').textContent=kind==='remove'?'If protected, confirm with a different passkey. Existing sessions will end.':kind==='rotate'?'All existing backup codes will become invalid.':'Confirm your current password to continue.';
+        $('operation-title').textContent=({add:'Add passkey',rename:'Rename passkey',remove:'Remove passkey',prepare:'Create backup codes',rotate:'Replace backup codes',disable:'Deactivate Passkey'})[kind];
+        $('operation-description').textContent=kind==='remove'?'If protected, confirm with a different passkey. Existing sessions will end.':kind==='disable'?'Future sign-ins will require only your password. Confirm to deactivate protection.':kind==='rotate'?'All existing backup codes will become invalid.':'Confirm your current password to continue.';
         const label=kind==='add'||kind==='rename';
         $('operation-label-row').hidden=!label;$('operation-label').required=label;$('operation-label').value=key?.label||'';
         $('operation-password').value='';dialog.showModal();(label?$('operation-label'):$('operation-password')).focus();
@@ -137,6 +138,7 @@
             else if(kind==='remove')result=await api.removePasskey({password,hash:key.hash});
             else if(kind==='prepare')result=await api.prepareProtection({password});
             else if(kind==='rotate')result=await api.rotateBackupCodes({password});
+            else if(kind==='disable')result=await api.deactivateProtection({password});
             dialog.close();
             if(result.reauthenticate){reauth();return;}
             if(result.setup)displayCodes(result.setup.codes,result.setup.token);
@@ -148,6 +150,7 @@
     });
     $('add-key').addEventListener('click',()=>open('add'));
     $('prepare-protection').addEventListener('click',()=>open('prepare'));
+    $('disable-protection').addEventListener('click',()=>open('disable'));
     $('rotate-codes').addEventListener('click',()=>open('rotate'));
     $('close-codes').addEventListener('click',()=>{if(!busy)clearCodes();});
     $('activate-protection').addEventListener('click',async()=>{

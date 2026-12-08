@@ -8,7 +8,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <main class="shell">
 <header class="brand"><span class="eyebrow">AY PASSKEYS · REFERENCE THEME</span><h1>My account</h1></header>
 <?php if (!$available): ?>
-<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.5 or later on an HTTPS single-site installation.</p></section>
+<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.6 or later on an HTTPS single-site installation.</p></section>
 <?php elseif (is_user_logged_in()): ?>
 <p id="signed-in">Signed in as <?php echo esc_html(wp_get_current_user()->user_login); ?></p>
 <section class="panel" aria-labelledby="security-heading">
@@ -37,6 +37,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <div id="activation-controls" hidden><p>Save these codes before activating your passkey.</p><button type="button" id="activate-protection" disabled>Activate Passkey</button></div>
 <button type="button" class="quiet" id="close-codes">Close</button>
 </section>
+<section class="panel" id="disable-panel" hidden><h2>Deactivate passkey protection</h2><p>Future sign-ins will require only your password. Your registered passkeys are retained. You will be signed out.</p><button type="button" class="secondary" id="disable-protection">Deactivate Passkey</button></section>
 <p id="account-message" role="status" aria-live="polite"></p>
 <dialog id="operation-dialog"><form id="operation-form" method="dialog">
 <h2 id="operation-title"></h2><p id="operation-description"></p>
