@@ -105,6 +105,12 @@ jobs:
         run: php tests/e2e/credential-race.php "$AYPK_FIXTURE/wordpress"
       - name: Core administrator safeguards, login budgets and scheduled cleanup
         run: php tests/e2e/lifecycle.php "$AYPK_FIXTURE/wordpress"
+      - name: Verify installed plugin translations in actual WordPress
+        run: |
+          for locale in de_CH de_CH_informal de_DE de_AT en_US; do
+            php tests/e2e/localization.php "$AYPK_FIXTURE/wordpress" set "$locale"
+            php tests/e2e/localization.php "$AYPK_FIXTURE/wordpress" verify "$locale"
+          done
       - name: Print fixture errors on failure
         if: failure()
         run: |
