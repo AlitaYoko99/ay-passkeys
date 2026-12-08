@@ -117,7 +117,7 @@
     const open=(kind,key=null)=>{
         if(busy||dialog.open||!state)return;
         operation={kind,key};$('operation-message').textContent='';
-        $('operation-title').textContent=({add:'Add passkey',rename:'Rename passkey',remove:'Remove passkey',prepare:'Create backup codes',rotate:'Replace backup codes',disable:'Deactivate Passkey'})[kind];
+        $('operation-title').textContent=({add:'Add passkey',rename:'Rename passkey',remove:'Remove passkey',prepare:'Activate existing passkey',rotate:'Replace backup codes',disable:'Deactivate Passkey'})[kind];
         $('operation-description').textContent=kind==='remove'?'If protected, confirm with a different passkey. Existing sessions will end.':kind==='disable'?'Future sign-ins will require only your password. Confirm to deactivate protection.':kind==='rotate'?'All existing backup codes will become invalid.':'Confirm your current password to continue.';
         const label=kind==='add'||kind==='rename';
         $('operation-label-row').hidden=!label;$('operation-label').required=label;$('operation-label').value=key?.label||'';

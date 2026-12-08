@@ -8,7 +8,7 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <main class="shell">
 <header class="brand"><span class="eyebrow">AY PASSKEYS · REFERENCE THEME</span><h1>My account</h1></header>
 <?php if (!$available): ?>
-<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.6 or later on an HTTPS single-site installation.</p></section>
+<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.7 or later on an HTTPS single-site installation.</p></section>
 <?php elseif (is_user_logged_in()): ?>
 <p id="signed-in">Signed in as <?php echo esc_html(wp_get_current_user()->user_login); ?></p>
 <section class="panel" aria-labelledby="security-heading">
@@ -23,8 +23,8 @@ $available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Fro
 <button type="button" id="add-key">Add passkey</button>
 </section>
 <section class="panel" id="setup-panel" hidden>
-<h2>Protect your account</h2><p>Save your backup codes before turning on passkey protection.</p>
-<button type="button" id="prepare-protection">Continue setup</button>
+<h2>Activate registered passkey</h2><p>Use your existing passkey to turn protection on. New backup codes replace any previous codes. No new passkey registration is needed.</p>
+<button type="button" id="prepare-protection">Activate existing passkey</button>
 </section>
 <section class="panel" id="rotation-panel" hidden>
 <h2>Backup codes</h2><p id="backup-count"></p><p>Creating new codes invalidates all previous codes.</p>

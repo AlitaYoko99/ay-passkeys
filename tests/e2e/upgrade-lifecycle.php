@@ -14,6 +14,12 @@ $user=get_user_by('login','aypk-admin');
 if (!$user instanceof WP_User) { throw new RuntimeException('Missing fixture administrator'); }
 $version=static fn()=>get_file_data(WP_PLUGIN_DIR.'/'.$plugin,['version'=>'Version'])['version'];
 switch ($operation) {
+    case 'reset-budget':
+        foreach(['aypk_limits','aypk_stepup_limits'] as $suffix) {
+            $wpdb->delete($wpdb->prefix.$suffix,['user_id'=>$user->ID],['%d']);
+        }
+        echo 'reset';
+        break;
     case 'snapshot':
         if (!is_plugin_active($plugin) || !AY\Passkeys\Policy::personal($user)) { throw new RuntimeException('Protection not active'); }
         $rows=[];
@@ -34,11 +40,11 @@ switch ($operation) {
         add_filter('filesystem_method',static fn()=> 'direct');
         wp_set_current_user($user->ID);
         $archive=realpath($argv[3]??'');
-        if ($archive!==realpath(getenv('GITHUB_WORKSPACE').'/dist/ay-passkeys-0.8.6-development.zip')) { throw new RuntimeException('Unexpected archive'); }
+        if ($archive!==realpath(getenv('GITHUB_WORKSPACE').'/dist/ay-passkeys-0.8.7-development.zip')) { throw new RuntimeException('Unexpected archive'); }
         $upgrader=new Plugin_Upgrader(new Automatic_Upgrader_Skin());
         $result=$upgrader->install($archive,['overwrite_package'=>true]);
-        if ($result!==true || $version()!=='0.8.6' || !is_plugin_active($plugin)) { throw new RuntimeException('ZIP replacement failed or plugin inactive'); }
-        echo "PASS: WordPress Plugin_Upgrader replaced active v0.7.4 with v0.8.6.\n";
+        if ($result!==true || $version()!=='0.8.7' || !is_plugin_active($plugin)) { throw new RuntimeException('ZIP replacement failed or plugin inactive'); }
+        echo "PASS: WordPress Plugin_Upgrader replaced active v0.7.4 with v0.8.7.\n";
         break;
     case 'deactivate':
         if (!is_plugin_active($plugin)||!wp_next_scheduled(AY\Passkeys\Cleanup::HOOK)) { throw new RuntimeException('Plugin or cleanup not active'); }

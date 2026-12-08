@@ -1,4 +1,4 @@
-# AY Passkeys Frontend SDK v1 – 0.8.6 preview
+# AY Passkeys Frontend SDK v1 – 0.8.7 preview
 
 ## Enable from the theme or an integration plugin
 
@@ -54,3 +54,6 @@ Opt in to the new first-enrollment flow with `const result = await AYPasskeys.re
 
 ### Personal deactivation (0.8.6)
 `account()` additionally returns `requiredByPolicy` and `canDeactivate`. Only a current passkey-verified session with personal protection and no mandatory policy can deactivate. `await AYPasskeys.deactivateProtection({password})` requests fresh operation-bound passkey proof and returns `{deactivated:true,reauthenticate:true}`. Reload/login again. Credentials and backup-code hashes are retained; backup codes no longer provide a second-factor login while unprotected. Reactivation via `prepareProtection` generates a new batch. Recovery sessions and mandatory role policy cannot use this action. REST manage action `personal_disable`.
+
+### Reactivation (0.8.7)
+Use existing `prepareProtection({password})` and `activateProtection({token})` with the retained credential. A fresh assertion and password are required; no new enrollment is needed. The new backup batch replaces previous codes. Present the new codes before the single activation click. No new SDK method or schema change.

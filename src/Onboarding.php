@@ -149,12 +149,12 @@ final class Onboarding
     {
         if (!Profile::enabled() || $user->ID!==get_current_user_id() || !current_user_can('read') || Policy::target($user)) { return; }
         echo '<div class="aypk-card" id="aypk-personal" data-nonce="'.esc_attr(wp_create_nonce('aypk_personal')).'">';
-        echo '<h3>'.esc_html__('Finish passkey setup','ay-passkeys').'</h3>';
+        echo '<h3>'.esc_html__('Activate registered passkey','ay-passkeys').'</h3>';
         echo '<p id="aypk-personal-prerequisite">'.esc_html__('Add your first passkey above to continue.','ay-passkeys').'</p>';
         echo '<div id="aypk-personal-actions" hidden><div id="aypk-personal-resume">';
-        echo '<p>'.esc_html__('Your passkey is registered but does not protect your login yet. Create and save your backup codes to finish setup.','ay-passkeys').'</p>';
+        echo '<p>'.esc_html__('Use your existing passkey to turn protection on. New backup codes replace any previous codes. No new passkey registration is needed.','ay-passkeys').'</p>';
         echo '<p><label for="aypk-personal-password">'.esc_html__('Current password','ay-passkeys').'</label> <input id="aypk-personal-password" type="password" autocomplete="current-password" maxlength="4096" /></p>';
-        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Continue setup','ay-passkeys').'</button></div>';
+        echo '<button type="button" class="button button-primary" id="aypk-personal-prepare">'.esc_html__('Activate existing passkey','ay-passkeys').'</button></div>';
         echo '<div id="aypk-personal-confirm" hidden><p><strong>'.esc_html__('Save your backup codes now. They will not be shown again.','ay-passkeys').'</strong></p><pre id="aypk-personal-codes" class="aypk-code-list"></pre>';
         echo '<p><button type="button" class="button" id="aypk-personal-copy">'.esc_html__('Copy backup codes','ay-passkeys').'</button> <button type="button" class="button" id="aypk-personal-download">'.esc_html__('Download backup codes','ay-passkeys').'</button></p>';
         echo '<p>'.esc_html__('Save the codes before activating your passkey.','ay-passkeys').'</p>';

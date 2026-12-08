@@ -107,3 +107,6 @@ Reference theme 0.8.5.1 only: correct account refresh so it keeps the old setup 
 
 ## 0.8.6 personal deactivation
 User confirmed question about WP admin scope and said Weiter. Implement explicit self-service personal deactivation in native profile and SDK, retain keys and backup hashes, require fresh action-specific proof + current password, own cookie/nonce/HTTPS/origin, user lock and fresh policy check; recovery and mandatory role/named policy cannot disable. Rotate epoch, destroy sessions and revoke challenges before deleting personal flag; login again. No change to activation or native login. Additional account status fields, frontend theme action. Tests verify no-proof denial and actual password-only login after disable, retained key. No independent security review.
+
+## 0.8.7 retained credential reactivation
+Explicit activation wording for existing inactive credentials in native profile and demo. Reuses existing password + assertion preparation, backup batch replacement and one-click activation. No new authorization path or schema; no changes to accepted initial enrollment/login. Browser tests cover deactivation, same retained key, new code batch, old unused backup code rejection and new backup login (native), same-key frontend reactivation. Fixture-only budget reset for compressed tests. All runtime changes are wording/version only.

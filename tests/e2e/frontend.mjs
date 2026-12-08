@@ -179,5 +179,21 @@ try {
  assert.equal(account.personal,false);assert.equal(account.protected,false);assert.equal(account.passkeyCount,1);
  assert.equal(await page.locator('#disable-panel').isVisible(),false);
  console.log('PASS: frontend personal disable requires proof, signs out, retains credential and restores password-only login');
+ assert.equal(fixture('reset-budget'),'reset');
+ await page.waitForFunction(()=>document.querySelectorAll('#key-list li').length===1);
+ const retained=await page.locator('#key-list li').getAttribute('data-hash');
+ await operate(page.locator('#prepare-protection'));
+ await page.locator('#codes-panel').waitFor();
+ const renewed=(await page.locator('#display-codes').textContent()).trim().split('\n');
+ assert.equal(renewed.length,10);assert.ok(renewed.every(code=>!rotated.codes.includes(code)));
+ await page.locator('#activate-protection').click();
+ await page.locator('#custom-login').waitFor();
+ await submit();await page.waitForFunction(()=>window.frontendAuto===true);
+ await page.evaluate(()=>window.releaseFrontend());
+ await page.locator('#signed-in').waitFor();
+ await page.waitForFunction(()=>document.querySelectorAll('#key-list li').length===1);
+ assert.equal(await page.locator('#key-list li').getAttribute('data-hash'),retained);
+ account=await call('account');assert.equal(account.protected,true);assert.equal(account.backupCodesRemaining,10);
+ console.log('PASS: frontend reactivation uses retained passkey and replaces backup batch');
 
 } finally {await browser.close();}

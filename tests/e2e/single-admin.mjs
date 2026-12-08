@@ -103,7 +103,7 @@ try{
     if(process.env.AYPK_UPGRADE_BASELINE==='1'){
         const before=lifecycle('snapshot');
         assert.match(before,/^[0-9a-f]{64}$/);
-        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.6-development.zip'));
+        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.8.7-development.zip'));
         assert.equal(lifecycle('snapshot'),before);
         assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
         console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');
@@ -198,4 +198,37 @@ try{
     assert.equal(await page.locator('#aypk-disable').count(),0);
     await page.locator('#aypk-personal-resume').waitFor();
     console.log('PASS: personal disable requires fresh proof, password-only login restored, passkey retained');
+    // Reset only the fixture's compressed confirmation budget, never production limits.
+    assert.equal(lifecycle('reset-budget'),'reset');
+    const retained=await page.locator('#aypk-list tr[data-aypk-id]').getAttribute('data-aypk-id');
+    await page.locator('#aypk-personal-password').fill(password);
+    await page.locator('#aypk-personal-prepare').click();
+    await page.locator('#aypk-personal-confirm').waitFor();
+    const renewed=(await page.locator('#aypk-personal-codes').textContent()).trim().split('\n');
+    assert.equal(renewed.length,10);
+    assert.ok(renewed.every(code=>!codes.includes(code)));
+    await page.locator('#aypk-personal-activate').click();
+    await page.waitForURL(url=>url.pathname.endsWith('/wp-login.php'));
+    await login();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.evaluate(()=>window.__aypkRelease());
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    await page.goto(origin+'/wp-admin/profile.php');
+    assert.equal(await page.locator('#aypk-list tr[data-aypk-id]').count(),1);
+    assert.equal(await page.locator('#aypk-list tr[data-aypk-id]').getAttribute('data-aypk-id'),retained);
+    await page.locator('#aypk-disable').waitFor();
+    console.log('PASS: same native passkey works after personal reactivation without enrollment');
+    await page.goto('about:blank');await context.clearCookies();await login();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.locator('#aypk-show-recovery').click();
+    await page.locator('#aypk-recovery-code').fill(codes[1]);
+    await page.locator('#aypk-use-recovery').click();
+    await page.waitForFunction(()=>document.getElementById('aypk-login-status')?.textContent===aypkLoginText.failed);
+    assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),302);
+    await login();await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.locator('#aypk-show-recovery').click();
+    await page.locator('#aypk-recovery-code').fill(renewed[0]);
+    await page.locator('#aypk-use-recovery').click();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    console.log('PASS: old backup code rejected, new code works after reactivation');
 }finally{await browser.close();}
