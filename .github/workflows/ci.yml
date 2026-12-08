@@ -202,3 +202,41 @@ jobs:
       - name: Fixture errors on failure
         if: failure()
         run: tail -n 50 "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true
+
+  plugin-check:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ay-passkeys-development-package
+          path: dist
+      - name: Verify and unpack the exact distributed plugin
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^ \* Version: //p' ay-passkeys.php)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          archive="ay-passkeys-$version-development.zip"
+          (cd dist && sha256sum -c "$archive.sha256")
+          mkdir -p plugin-check-build
+          unzip -q "dist/$archive" -d plugin-check-build
+          test -f plugin-check-build/ay-passkeys/ay-passkeys.php
+      - name: Official WordPress Plugin Check
+        uses: WordPress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
+        with:
+          build-dir: './plugin-check-build/ay-passkeys'
+          wp-version: latest
+          categories: |
+            general
+            plugin_repo
+            security
+            performance
+            accessibility
+          ignore-warnings: 'false'
+          ignore-errors: 'false'
+          include-experimental: 'false'
+          strict: 'true'
