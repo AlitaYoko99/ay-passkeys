@@ -110,3 +110,5 @@ User confirmed question about WP admin scope and said Weiter. Implement explicit
 
 ## 0.8.7 retained credential reactivation
 Explicit activation wording for existing inactive credentials in native profile and demo. Reuses existing password + assertion preparation, backup batch replacement and one-click activation. No new authorization path or schema; no changes to accepted initial enrollment/login. Browser tests cover deactivation, same retained key, new code batch, old unused backup code rejection and new backup login (native), same-key frontend reactivation. Fixture-only budget reset for compressed tests. All runtime changes are wording/version only.
+
+Reference theme 0.8.7.1: keep activation button disabled until asynchronous account refresh finishes after code preparation. CI #57 native reactivation passed, frontend timed out after activation click; observed source race could discard click while busy. No plugin change. Retest required.

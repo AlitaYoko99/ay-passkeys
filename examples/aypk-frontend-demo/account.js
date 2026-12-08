@@ -76,7 +76,7 @@
     const dialog=$('operation-dialog'),message=$('account-message'),codes=$('display-codes');
     const clearCodes=()=>{codes.textContent='';pendingToken='';$('codes-panel').hidden=true;$('activate-protection').disabled=true;if(state){$('keys-panel').hidden=!!pendingToken;$('setup-panel').hidden=!!pendingToken||state.protected||state.passkeyCount===0;}};
     const displayCodes=(values,token='')=>{
-        clearCodes();codes.textContent=values.join('\n');pendingToken=token;$('activate-protection').disabled=!token;$('activation-controls').hidden=!token;$('codes-panel').hidden=false;
+        clearCodes();codes.textContent=values.join('\n');pendingToken=token;$('activate-protection').disabled=busy||!token;$('activation-controls').hidden=!token;$('codes-panel').hidden=false;
         if(token){$('keys-panel').hidden=true;$('setup-panel').hidden=true;}
         $('codes-panel').scrollIntoView({block:'nearest'});
     };
@@ -146,7 +146,7 @@
             else {clearCodes();message.textContent=result.setupError|| (kind==='add'?'Passkey registered.':kind==='rename'?'Passkey renamed.':'Passkey removed.');}
             try{await refresh();}catch(e){message.textContent=describe(e);}
         }catch(e){$('operation-message').textContent=describe(e);}
-        finally{busy=false;$('operation-submit').disabled=false;$('operation-cancel').disabled=false;}
+        finally{busy=false;$('activate-protection').disabled=!pendingToken;$('operation-submit').disabled=false;$('operation-cancel').disabled=false;}
     });
     $('add-key').addEventListener('click',()=>open('add'));
     $('prepare-protection').addEventListener('click',()=>open('prepare'));

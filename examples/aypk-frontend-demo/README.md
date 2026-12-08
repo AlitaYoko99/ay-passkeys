@@ -1,4 +1,4 @@
-# AY Passkeys Frontend Demo 0.8.7
+# AY Passkeys Frontend Demo 0.8.7.1
 
 Install the separate theme ZIP and AY Passkeys 0.8.7 on a disposable HTTPS single-site WordPress installation. Activate the plugin, then activate the theme. Visit the site root and sign in as an existing WordPress user (Subscriber or administrator). The theme replaces the entire public-facing site; **do not activate on an existing production website**. It is not a site design or signup system.
 

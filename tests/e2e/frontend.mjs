@@ -70,7 +70,7 @@ try {
  await page.locator('#codes-panel').waitFor();
  const preparation={codes:(await page.locator('#display-codes').textContent()).trim().split('\n')};
  assert.equal(preparation.codes.length,10);
- assert.equal(await page.locator('#activate-protection').isDisabled(),false);
+ await page.waitForFunction(()=>!document.getElementById('activate-protection').disabled);
  assert.equal(await page.locator('#setup-panel').isVisible(),false);
  assert.equal((await call('account')).protected,false);
  const keys=(await call('listPasskeys')).passkeys;

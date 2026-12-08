@@ -49,9 +49,9 @@ jobs:
       - name: Build isolated installable development ZIP
         run: |
           bash tools/build.sh
-          (cd examples && zip -q -r ../dist/aypk-frontend-demo-0.8.7.zip aypk-frontend-demo)
-          (cd dist && sha256sum aypk-frontend-demo-0.8.7.zip > aypk-frontend-demo-0.8.7.zip.sha256)
-          unzip -tq dist/aypk-frontend-demo-0.8.7.zip
+          (cd examples && zip -q -r ../dist/aypk-frontend-demo-0.8.7.1.zip aypk-frontend-demo)
+          (cd dist && sha256sum aypk-frontend-demo-0.8.7.1.zip > aypk-frontend-demo-0.8.7.1.zip.sha256)
+          unzip -tq dist/aypk-frontend-demo-0.8.7.1.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ay-passkeys-development-package
@@ -184,8 +184,8 @@ jobs:
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
-          (cd dist && sha256sum -c aypk-frontend-demo-0.8.7.zip.sha256)
-          unzip -q dist/aypk-frontend-demo-0.8.7.zip -d "$AYPK_FIXTURE/wordpress/wp-content/themes/"
+          (cd dist && sha256sum -c aypk-frontend-demo-0.8.7.1.zip.sha256)
+          unzip -q dist/aypk-frontend-demo-0.8.7.1.zip -d "$AYPK_FIXTURE/wordpress/wp-content/themes/"
           npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
       - name: Custom theme subscriber login and account management
         run: node tests/e2e/frontend.mjs
