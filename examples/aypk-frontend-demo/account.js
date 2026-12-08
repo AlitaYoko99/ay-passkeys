@@ -90,7 +90,7 @@
         $('account-result').textContent=state.protected?'Passkey protection is active.':'Passkey protection is not active.';
         $('account-result').dataset.protected=String(state.protected);
         $('recovery-note').hidden=!recovery;
-        $('keys-panel').hidden=false;$('setup-panel').hidden=state.protected||state.passkeyCount===0;
+        $('keys-panel').hidden=!!pendingToken;$('setup-panel').hidden=!!pendingToken||state.protected||state.passkeyCount===0;
         $('rotation-panel').hidden=!state.protected||recovery;
         $('backup-count').textContent=state.backupCodesRemaining+' unused backup codes';
         const list=$('key-list');list.replaceChildren();list.hidden=recovery;$('no-keys').hidden=recovery||state.passkeyCount!==0;
