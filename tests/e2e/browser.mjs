@@ -12,11 +12,6 @@ let count = 0;
 const pass = name => { count++; console.log('PASS: ' + name); };
 try {
     const context = await browser.newContext({ignoreHTTPSErrors: true});
-    await context.route('**/wp-admin/admin-ajax.php',route=>{
-        const req=route.request(),body=new URLSearchParams(req.postData()||'');
-        if(body.get('action')==='aypk_enroll_begin'){body.set('setup','0');return route.continue({postData:body.toString()});}
-        return route.continue();
-    });
     await context.addInitScript(()=>{
         if(!navigator.credentials)return;
         const original=navigator.credentials.get.bind(navigator.credentials);
@@ -27,7 +22,20 @@ try {
         };
     });
     // Fixture only: don't allow remote page resources or analytics.
-    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    // Regression suite intentionally exercises the backwards-compatible SDK-style
+    // registration without automatic setup; fresh single-admin and frontend jobs
+    // exercise the new default UI path without modifying requests.
+    await context.route('**/*', route => {
+        const req=route.request(), url=new URL(req.url());
+        if(url.origin!==origin)return route.abort();
+        if(url.pathname==='/wp-admin/admin-ajax.php'&&req.method()==='POST'){
+            const body=new URLSearchParams(req.postData()||'');
+            if(body.get('action')==='aypk_enroll_begin'){
+                body.set('setup','0');return route.continue({postData:body.toString()});
+            }
+        }
+        return route.continue();
+    });
     const page = await context.newPage();
     page.setDefaultTimeout(20000);
     await page.goto(origin + '/wp-login.php');

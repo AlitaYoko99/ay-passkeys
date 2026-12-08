@@ -97,7 +97,7 @@ final class Profile
         wp_localize_script('aypk-enrollment', 'aypkEnrollment', [
             'url' => admin_url('admin-ajax.php'),
             'failed' => __('Registration failed or was cancelled. No login settings were changed.', 'ay-passkeys'),
-            'success' => Login::target($user) ? ($method==='recovery'?__('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys'):__('Additional passkey registered.', 'ay-passkeys')) : __('Passkey registered. Protection is not active yet.', 'ay-passkeys'),
+            'success' => Login::target($user) ? ($method==='recovery'?__('Replacement passkey registered. Sign out and sign in with it.', 'ay-passkeys'):__('Additional passkey registered.', 'ay-passkeys')) : __('Passkey registered. Complete setup to activate protection.', 'ay-passkeys'),
             'unsupported' => __('This browser does not support WebAuthn in this context.', 'ay-passkeys'),
             'working' => __('Waiting for passkey confirmation…', 'ay-passkeys'),
             'manageFailed' => __('Unable to change passkey. Confirm your current password and try again.', 'ay-passkeys'),

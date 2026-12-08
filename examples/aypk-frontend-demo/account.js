@@ -77,6 +77,7 @@
     const clearCodes=()=>{codes.textContent='';pendingToken='';$('codes-panel').hidden=true;$('activate-protection').disabled=true;if(state){$('keys-panel').hidden=!!pendingToken;$('setup-panel').hidden=!!pendingToken||state.protected||state.passkeyCount===0;}};
     const displayCodes=(values,token='')=>{
         clearCodes();codes.textContent=values.join('\n');pendingToken=token;$('activate-protection').disabled=!token;$('activation-controls').hidden=!token;$('codes-panel').hidden=false;
+        if(token){$('keys-panel').hidden=true;$('setup-panel').hidden=true;}
         $('codes-panel').scrollIntoView({block:'nearest'});
     };
     const reauth=()=>{clearCodes();location.reload();};
