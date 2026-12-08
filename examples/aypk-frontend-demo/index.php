@@ -1,60 +1,65 @@
 <?php
-// Example theme template for the frontend login SDK. No WordPress admin GUI.
 defined('ABSPATH') || exit;
 nocache_headers();
+$available=function_exists('AY\\Passkeys\\enqueue_frontend') && \AY\Passkeys\Frontend::enabled();
 ?><!doctype html>
 <html <?php language_attributes(); ?>><head><meta charset="<?php bloginfo('charset'); ?>"><meta name="viewport" content="width=device-width, initial-scale=1"><title>My account</title><?php wp_head(); ?></head>
-<body><main>
-<h1>My account</h1>
-<?php if (is_user_logged_in()): ?>
+<body <?php body_class(); ?>><?php wp_body_open(); ?>
+<main class="shell">
+<header class="brand"><span class="eyebrow">AY PASSKEYS · REFERENCE THEME</span><h1>My account</h1></header>
+<?php if (!$available): ?>
+<section class="panel"><h2>Passkeys unavailable</h2><p>Activate AY Passkeys 0.8.3 or later on an HTTPS single-site installation.</p></section>
+<?php elseif (is_user_logged_in()): ?>
 <p id="signed-in">Signed in as <?php echo esc_html(wp_get_current_user()->user_login); ?></p>
-<button type="button" id="account-status">Account status</button>
-<pre id="account-result"></pre>
-<a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">Sign out</a>
+<section class="panel" aria-labelledby="security-heading">
+<h2 id="security-heading">Account security</h2>
+<p id="account-result" role="status">Loading account…</p>
+<button type="button" class="quiet" id="account-status">Refresh status</button>
+<p id="recovery-note" hidden>You signed in with a backup code. Add a replacement passkey, then sign out and sign in with it.</p>
+</section>
+<section class="panel" id="keys-panel" hidden>
+<h2>Your passkeys</h2>
+<ul id="key-list"></ul><p id="no-keys" hidden>No passkeys registered.</p>
+<button type="button" id="add-key">Add passkey</button>
+</section>
+<section class="panel" id="setup-panel" hidden>
+<h2>Protect your account</h2><p>Save your backup codes before turning on passkey protection.</p>
+<button type="button" id="prepare-protection">Create backup codes</button>
+</section>
+<section class="panel" id="rotation-panel" hidden>
+<h2>Backup codes</h2><p id="backup-count"></p><p>Creating new codes invalidates all previous codes.</p>
+<button type="button" class="secondary" id="rotate-codes">Replace backup codes</button>
+</section>
+<section class="panel" id="codes-panel" hidden>
+<h2>Save your backup codes</h2><p>These codes are shown only once. Keep them somewhere safe.</p>
+<pre id="display-codes"></pre>
+<button type="button" class="secondary" id="copy-codes">Copy</button> <button type="button" class="secondary" id="download-codes">Download</button>
+<div id="activation-controls" hidden><label class="check"><input type="checkbox" id="codes-saved"> I have saved my backup codes.</label><button type="button" id="activate-protection" disabled>Activate protection</button></div>
+<button type="button" class="quiet" id="close-codes">Close</button>
+</section>
+<p id="account-message" role="status" aria-live="polite"></p>
+<dialog id="operation-dialog"><form id="operation-form" method="dialog">
+<h2 id="operation-title"></h2><p id="operation-description"></p>
+<label id="operation-label-row" hidden>Passkey name<input id="operation-label" maxlength="80"></label>
+<label>Current password<input id="operation-password" type="password" autocomplete="current-password" required maxlength="4096"></label>
+<p id="operation-message" role="status"></p>
+<div class="actions"><button type="submit" id="operation-submit">Continue</button><button type="button" class="secondary" id="operation-cancel">Cancel</button></div>
+</form></dialog>
+<p><a href="<?php echo esc_url(wp_logout_url(home_url('/'))); ?>">Sign out</a></p>
 <?php else: ?>
-<form id="custom-login"><label>Username <input id="username" autocomplete="username" required></label>
-<label>Password <input id="password" type="password" autocomplete="current-password" required></label>
-<button type="submit">Sign in</button></form>
-<div id="second-step" hidden><p>Confirm your passkey on your device.</p>
-<button type="button" id="backup-link" hidden>Use a backup code instead</button>
-<form id="backup-form" hidden><label>Backup code <input id="backup-code" autocomplete="off" required></label><button>Sign in</button></form></div>
-<p id="login-status" role="status"></p>
+<section class="panel">
+<form id="custom-login" method="post" autocomplete="on"><h2>Sign in</h2>
+<label>Username or email<input id="username" autocomplete="username" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+<button type="submit" disabled>Sign in</button></form>
+<div id="second-step" hidden><h2>Confirm your passkey</h2><p>Confirm on your device to finish signing in.</p>
+<button type="button" id="retry-passkey" hidden>Continue with passkey</button>
+<button type="button" class="quiet" id="backup-link" hidden>Use a backup code instead</button>
+<form id="backup-form" method="post" hidden><label>Backup code<input id="backup-code" autocomplete="off" required maxlength="35" spellcheck="false"></label><button>Sign in</button></form>
+<button type="button" class="quiet" id="restart-login">Back to sign in</button></div>
+<p id="login-status" role="status" aria-live="polite"></p>
+</section>
 <?php endif; ?>
-</main><?php wp_footer(); ?>
-<script>
-(() => {
- const form=document.getElementById('custom-login');
- if(!form){
-   document.getElementById('account-status').addEventListener('click',async()=>{
-     try{document.getElementById('account-result').textContent=JSON.stringify(await AYPasskeys.account());}
-     catch(e){document.getElementById('account-result').textContent=e.code||'error';}
-   });
-   return;
- }
- let flow=null,controller=null;
- const status=document.getElementById('login-status'),step=document.getElementById('second-step'),link=document.getElementById('backup-link'),backup=document.getElementById('backup-form');
- form.addEventListener('submit',async e=>{
-   e.preventDefault();if(controller)return;
-   controller=new AbortController();
-   const password=document.getElementById('password');
-   try{
-     const pending=AYPasskeys.login({username:document.getElementById('username').value,password:password.value,signal:controller.signal,onChallenge:f=>{
-       flow=f;form.hidden=true;step.hidden=false;link.hidden=!f.hasRecovery;
-     }});
-     password.value='';
-     const result=await pending;
-     if(result.status==='authenticated')location.reload();
-     else if(flow?.hasRecovery){link.click();}
-   }catch(e){status.textContent=e.code||'error';if(!flow){form.hidden=false;controller=null;}}
- });
- link.addEventListener('click',()=>{
-   controller?.abort();link.hidden=true;backup.hidden=false;document.getElementById('backup-code').focus();
- });
- backup.addEventListener('submit',async e=>{
-   e.preventDefault();
-   const input=document.getElementById('backup-code'),value=input.value;input.value='';
-   try{const result=await AYPasskeys.confirmBackupCode(flow,value);if(result.status==='authenticated')location.reload();}
-   catch(e){status.textContent=e.code||'error';}
- });
-})();
-</script></body></html>
+<noscript><p>JavaScript is required for this example.</p></noscript>
+<footer>Independent example interface · no WordPress admin screens</footer>
+</main><?php wp_footer(); ?></body></html>

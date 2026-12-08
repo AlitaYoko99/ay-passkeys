@@ -1,4 +1,4 @@
-# AY Passkeys Frontend SDK v1 – 0.8.2 preview
+# AY Passkeys Frontend SDK v1 – 0.8.3 preview
 
 ## Enable from the theme or an integration plugin
 
@@ -47,4 +47,4 @@ const {codes: newCodes} = await AYPasskeys.rotateBackupCodes({password});
 ```
 The last protected key cannot be removed. Revocation needs a different remaining authenticator. Recovery sessions may enroll replacement keys but not list/manage keys or rotate codes; account counts remain available. New code batches replace old codes; show once, never log/cache/persist them in browser storage. Each WebAuthn method accepts an optional AbortSignal. Do not send overlapping operations. REST POST /account/manage JSON action: list, stepup (operation and optional hash/label), enroll_begin, enroll_finish, credential_change, personal_prepare, personal_activate, recovery_rotate. All require same-origin HTTPS, X-AYPK-Client: 1, cookie + X-WP-Nonce. Operation proof fields are stepup_token and stepup_credential. The SDK handles these automatically. Use the returned reauthenticate flag, not WP admin navigation. No WordPress account creation API; site retains its signup flow. Personal protection cannot yet be disabled via API; role policy remains admin-only. Preview, not independently audited.
 
-The example theme remains a minimal login example. The automated frontend fixture invokes the public SDK on its own account page to verify registration, activation, rename, rotation and recovery restrictions. It does not require the WordPress profile or fixture-side security provisioning.
+The separately installable reference theme demonstrates login, status, enrollment, rename, revocation, backup codes and personal activation in its own GUI. CI exercises the actual UI for enrollment, rename, activation, rotation and recovery; no WordPress profile or fixture-side security provisioning.

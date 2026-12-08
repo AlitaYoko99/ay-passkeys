@@ -36,6 +36,7 @@ jobs:
           node --check assets/onboarding.js
           node --check assets/backup-tools.js
           node --check assets/frontend.js
+          node --check examples/aypk-frontend-demo/account.js
 
   package:
     runs-on: ubuntu-24.04
@@ -45,7 +46,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Build isolated installable development ZIP
-        run: bash tools/build.sh
+        run: |
+          bash tools/build.sh
+          (cd examples && zip -q -r ../dist/aypk-frontend-demo-0.8.3.zip aypk-frontend-demo)
+          (cd dist && sha256sum aypk-frontend-demo-0.8.3.zip > aypk-frontend-demo-0.8.3.zip.sha256)
+          unzip -tq dist/aypk-frontend-demo-0.8.3.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ay-passkeys-development-package
@@ -72,7 +77,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.8.2-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.8.3-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -122,7 +127,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.8.2-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.8.3-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -169,11 +174,12 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.8.2-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.8.3-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
-          cp -R examples/aypk-frontend-demo "$AYPK_FIXTURE/wordpress/wp-content/themes/"
+          (cd dist && sha256sum -c aypk-frontend-demo-0.8.3.zip.sha256)
+          unzip -q dist/aypk-frontend-demo-0.8.3.zip -d "$AYPK_FIXTURE/wordpress/wp-content/themes/"
           npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
       - name: Custom theme subscriber login and account management
         run: node tests/e2e/frontend.mjs
