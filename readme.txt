@@ -1,8 +1,9 @@
 === AY Passkeys ===
 Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
+Tested up to: 6.9
 Requires PHP: 8.2
-Stable tag: 0.9.0
+Stable tag: 0.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -15,6 +16,9 @@ AY Passkeys provides passkey enrollment, personal two-step login, optional role 
 Upload the development ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
 
 == Changelog ==
+= 0.9.1 =
+* WordPress Plugin Check remediation: URL API, translation comments, request verification and documented necessary database operations.
+
 = 0.9.0 =
 * German localization of native UI and server messages (de_CH, de_DE, de_AT); localized audit event labels.
 

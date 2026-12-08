@@ -1,6 +1,9 @@
 <?php
 declare(strict_types=1);
 
+// Standalone fixture for the WordPress URL adapter; real WordPress is covered by integration tests.
+function wp_parse_url(string $url,int $component=-1): mixed { return parse_url($url,$component); }
+
 // Real library, synthetic "none" attestation fixture. Not a browser/device test.
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/../src/Environment.php';
