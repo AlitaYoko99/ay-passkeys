@@ -45,7 +45,7 @@ try {
  assert.equal(new URL(page.url()).pathname,'/');
  console.log('PASS: normal subscriber signs in through own theme');
  await page.locator('#account-status').click();
- await page.waitForFunction(()=>document.getElementById('account-result').dataset.protected!==undefined);
+ await page.waitForFunction(()=>document.getElementById('account-result')?.dataset.protected!==undefined);
  let account=await page.evaluate(()=>AYPasskeys.account());
  assert.equal(account.protected,false);assert.equal(account.passkeyCount,0);
  console.log('PASS: cookie and REST nonce account status');
@@ -72,7 +72,7 @@ try {
  let keys=(await call('listPasskeys')).passkeys;
  assert.equal(keys.length,1);assert.equal(keys[0].hash,registered.hash);
  await operate(page.locator('#key-list [data-action=rename]'),'My device');
- await page.waitForFunction(()=>document.querySelector('#key-list li strong').textContent==='My device');
+ await page.waitForFunction(()=>document.querySelector('#key-list li strong')?.textContent==='My device');
  keys=(await call('listPasskeys')).passkeys;
  assert.equal(keys[0].label,'My device');
  console.log('PASS: subscriber enrolls, lists and renames passkey solely through frontend SDK');
@@ -107,7 +107,7 @@ try {
  assert.ok((await context.cookies()).some(c=>c.name.startsWith('wordpress_logged_in_')));
  console.log('PASS: real browser assertion creates normal WordPress session without WP login screen');
  await page.locator('#account-status').click();
- await page.waitForFunction(()=>document.getElementById('account-result').dataset.protected!==undefined);
+ await page.waitForFunction(()=>document.getElementById('account-result')?.dataset.protected!==undefined);
  account=await page.evaluate(()=>AYPasskeys.account());
  assert.equal(account.protected,true);assert.equal(account.passkeyCount,1);assert.equal(account.backupCodesRemaining,10);assert.equal(account.method,'passkey');
  // This compressed CI sequence exceeds a normal five-minute confirmation budget.
@@ -117,7 +117,7 @@ try {
  assert.equal((await protectedPost('credential_change',{operation:'rename',hash:registered.hash,label:'No proof',password})).status(),400);
  assert.equal((await protectedPost('stepup',{operation:'credential_remove',hash:registered.hash})).status(),400);
  await operate(page.locator('#key-list [data-action=rename]'),'Protected device');
- await page.waitForFunction(()=>document.querySelector('#key-list li strong').textContent==='Protected device');
+ await page.waitForFunction(()=>document.querySelector('#key-list li strong')?.textContent==='Protected device');
  assert.equal((await call('listPasskeys')).passkeys[0].label,'Protected device');
  console.log('PASS: protected rename needs fresh proof and last-key removal is rejected');
  await operate(page.locator('#rotate-codes'));
@@ -137,7 +137,7 @@ try {
  await page.locator('#backup-form button').click();
  await page.locator('#signed-in').waitFor();
  await page.locator('#account-status').click();
- await page.waitForFunction(()=>document.getElementById('account-result').dataset.protected!==undefined);
+ await page.waitForFunction(()=>document.getElementById('account-result')?.dataset.protected!==undefined);
  account=await page.evaluate(()=>AYPasskeys.account());
  assert.equal(account.method,'recovery');assert.equal(account.backupCodesRemaining,9);
  console.log('PASS: backup alternative signs in without WordPress login page and consumes one code');
