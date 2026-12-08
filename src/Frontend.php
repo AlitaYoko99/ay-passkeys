@@ -14,7 +14,7 @@ final class Frontend
     {
         $origin=Environment::origin(site_url());
         if (!self::enabled() || !is_ssl() || $origin===null || $origin!==Environment::origin(home_url())
-            || $origin!==Environment::origin(rest_url()) || $origin!==Environment::origin(admin_url())
+            || $origin!==Environment::origin(explode('?',rest_url(),2)[0]) || $origin!==Environment::origin(admin_url())
             || $request->get_method()!=='POST' || ($_SERVER['REQUEST_METHOD']??'')!=='POST'
             || ($_SERVER['HTTP_ORIGIN']??'')!==$origin || $request->get_header('x-aypk-client')!=='1'
             || !$request->is_json_content_type()) {
@@ -91,7 +91,7 @@ final class Frontend
             }
             return self::response(['protected'=>Policy::target($user),'personal'=>Policy::personal($user),
                 'passkeyCount'=>$count,'backupCodesRemaining'=>Recovery::remaining($user->ID),
-                'method'=>Policy::method($user,wp_get_session_token())??'password']);
+                'method'=>Policy::method($user,wp_get_session_token())??'wordpress']);
         } catch (\Throwable $e) {
             return self::response(new \WP_Error('aypk_account_unavailable',__('Account status unavailable.','ay-passkeys'),['status'=>400]));
         }
@@ -100,7 +100,7 @@ final class Frontend
     public static function enqueue(): void
     {
         if (!self::enabled()) { return; }
-        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.0',true);
+        wp_enqueue_script('aypk-frontend',plugins_url('assets/frontend.js',dirname(__DIR__).'/ay-passkeys.php'),[],'0.8.1',true);
         wp_localize_script('aypk-frontend','aypkFrontendConfig',[
             'begin'=>rest_url('ay-passkeys/v1/login/begin'),
             'finish'=>rest_url('ay-passkeys/v1/login/finish'),
