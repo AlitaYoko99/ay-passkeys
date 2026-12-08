@@ -146,3 +146,37 @@ jobs:
           if test -n "${AYPK_FIXTURE:-}"; then
             tail -n 60 "$AYPK_FIXTURE/php.log" "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true
           fi
+
+  frontend:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WP_VERSION: '6.9.10'
+      AYPK_SINGLE_ADMIN: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ay-passkeys-development-package
+          path: dist
+      - name: Generate fixture password
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Verify package and install WordPress
+        run: |
+          (cd dist && sha256sum -c ay-passkeys-0.8.0-development.zip.sha256)
+          bash tests/e2e/setup.sh
+      - name: Install standalone example theme and browser driver
+        run: |
+          cp -R examples/aypk-frontend-demo "$AYPK_FIXTURE/wordpress/wp-content/themes/"
+          npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+      - name: Custom theme subscriber login
+        run: node tests/e2e/frontend.mjs
+      - name: Fixture errors on failure
+        if: failure()
+        run: tail -n 50 "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true
