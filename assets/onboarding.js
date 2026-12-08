@@ -29,7 +29,7 @@
         return result.data;
     };
     const showError=error=>{
-        const label=error?.name==='NotAllowedError'?'Passkey confirmation was cancelled or not available on this device.':error?.name==='SecurityError'?'The browser rejected the passkey request for this origin.':error?.message||aypkOnboarding.failed;
+        const label=error?.name==='NotAllowedError'?aypkOnboarding.cancelled:error?.name==='SecurityError'?aypkOnboarding.originError:error?.message||aypkOnboarding.failed;
         status.textContent=label+(typeof error?.code==='string'?' ['+error.code+']':'');
     };
     password.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(!busy)prepare.click();}});
@@ -47,7 +47,7 @@
         busy=true;activate.disabled=true;status.textContent=aypkOnboarding.saving;
         try{
             const result=await post('aypk_personal_activate',{token});
-            if(new URL(result.redirect).origin!==location.origin)throw Error('Invalid redirect');
+            if(new URL(result.redirect).origin!==location.origin)throw Error(aypkOnboarding.redirectError);
             location.assign(result.redirect);
         }catch(error){clear();showError(error);busy=false;}
     });

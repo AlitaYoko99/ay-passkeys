@@ -186,6 +186,25 @@ final class Recovery
         return ['codes'=>$codes];
     }
 
+    private static function eventLabel(string $event): string
+    {
+        return match($event) {
+            'codes_generated'=>__('Backup codes generated','ay-passkeys'),
+            'cli_codes_generated'=>__('Backup codes generated via WP-CLI','ay-passkeys'),
+            'passkey_login'=>__('Passkey sign-in','ay-passkeys'),
+            'login_rejected'=>__('Sign-in rejected','ay-passkeys'),
+            'recovery_login'=>__('Backup code sign-in','ay-passkeys'),
+            'recovery_rejected'=>__('Backup code rejected','ay-passkeys'),
+            'replacement_enrolled'=>__('Replacement passkey registered','ay-passkeys'),
+            'credential_added'=>__('Passkey registered','ay-passkeys'),
+            'credential_renamed'=>__('Passkey renamed','ay-passkeys'),
+            'credential_removed'=>__('Passkey removed','ay-passkeys'),
+            'personal_enabled'=>__('Personal protection activated','ay-passkeys'),
+            'personal_disabled'=>__('Personal protection deactivated','ay-passkeys'),
+            default=>$event,
+        };
+    }
+
     public static function renderAudit(): void
     {
         if (!Policy::enabled() || !current_user_can('manage_options') || !self::ready()) { return; }
@@ -195,7 +214,7 @@ final class Recovery
         echo '<p>'.esc_html__('Latest 100 recorded events within 30 days. Best-effort log; not a tamper-proof audit trail.','ay-passkeys').'</p>';
         echo '<table class="widefat striped"><thead><tr><th>'.esc_html__('Date','ay-passkeys').'</th><th>'.esc_html__('User ID','ay-passkeys').'</th><th>'.esc_html__('Event','ay-passkeys').'</th></tr></thead><tbody>';
         foreach (is_array($rows)?$rows:[] as $row) {
-            echo '<tr><td>'.esc_html(wp_date(get_option('date_format').' '.get_option('time_format'),(int)$row['occurred_at'])).'</td><td>'.esc_html((string)$row['user_id']).'</td><td>'.esc_html($row['event']).'</td></tr>';
+            echo '<tr><td>'.esc_html(wp_date(get_option('date_format').' '.get_option('time_format'),(int)$row['occurred_at'])).'</td><td>'.esc_html((string)$row['user_id']).'</td><td>'.esc_html(self::eventLabel((string)$row['event'])).'</td></tr>';
         }
         echo '</tbody></table>';
     }

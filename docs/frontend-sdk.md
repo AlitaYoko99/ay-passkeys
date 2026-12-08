@@ -1,4 +1,4 @@
-# AY Passkeys Frontend SDK v1 – 0.8.7 preview
+# AY Passkeys Frontend SDK v1 – 0.9.0 preview
 
 ## Enable from the theme or an integration plugin
 
@@ -57,3 +57,5 @@ Opt in to the new first-enrollment flow with `const result = await AYPasskeys.re
 
 ### Reactivation (0.8.7)
 Use existing `prepareProtection({password})` and `activateProtection({token})` with the retained credential. A fresh assertion and password are required; no new enrollment is needed. The new backup batch replaces previous codes. Present the new codes before the single activation click. No new SDK method or schema change.
+
+Localization: server-side messages use the WordPress locale; SDK client-side error codes and example theme remain independent of the plugin's translations. Theme developers should map error codes to their own localized messages.

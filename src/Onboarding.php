@@ -165,7 +165,7 @@ final class Onboarding
     public static function enqueue(string $hook): void
     {
         if ($hook!=='profile.php'||!Profile::enabled()||!current_user_can('read')||Policy::target(wp_get_current_user())) {return;}
-        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.8.5',true);
-        wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup request failed. Reload the profile and try again.','ay-passkeys'), 'working'=>__('Confirm your passkey on your device…','ay-passkeys'), 'saving'=>__('Activating protection…','ay-passkeys')]);
+        wp_enqueue_script('aypk-onboarding',plugins_url('assets/onboarding.js',dirname(__DIR__).'/ay-passkeys.php'),['aypk-stepup','aypk-enrollment','aypk-backup-tools'],'0.9.0',true);
+        wp_localize_script('aypk-onboarding','aypkOnboarding',['url'=>admin_url('admin-ajax.php'),'failed'=>__('Setup request failed. Reload the profile and try again.','ay-passkeys'), 'working'=>__('Confirm your passkey on your device…','ay-passkeys'), 'saving'=>__('Activating protection…','ay-passkeys'), 'cancelled'=>__('Passkey confirmation was cancelled or not available on this device.','ay-passkeys'), 'originError'=>__('The browser rejected the passkey request for this origin.','ay-passkeys'), 'redirectError'=>__('Invalid redirect.','ay-passkeys')]);
     }
 }

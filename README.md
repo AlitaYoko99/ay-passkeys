@@ -1,4 +1,4 @@
-# AY Passkeys v0.8.7 – preview
+# AY Passkeys v0.9.0 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
@@ -24,3 +24,5 @@ Installable standalone demo theme is built separately from the plugin. See examp
 First-time native setup: register your passkey, save the automatically displayed backup codes, then click Activate Passkey. Existing unprotected credentials can resume setup with password and passkey verification. Existing integrations may opt in with SDK `setup:true`.
 
 Personal deactivation: confirm your password and passkey. Your keys remain registered. Activate existing passkey to resume protection; save the new backup codes, which replace the previous batch. Mandatory site policies cannot be disabled personally.
+
+The native interface uses WordPress locale selection, with bundled German catalogs (de_CH, de_DE, de_AT, de_CH_informal). The English reference theme remains independent. SDK client-side error codes remain stable; integrators translate their own UI.

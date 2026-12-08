@@ -25,6 +25,7 @@ composer --working-dir="$work/scoped" config autoloader-suffix AYPKVendor070
 composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authoritative --no-plugins --no-scripts
 pkg="$work/package/ay-passkeys"
 cp -R ay-passkeys.php src assets readme.txt README.md LICENSE composer.json composer.lock "$pkg/"
+python3 tools/build-translations.py "$pkg/languages"
 cp -R "$work/scoped/vendor" "$pkg/vendor"
 php tools/patch-scoped.php "$pkg/vendor"
 # Only two adapter source files import third-party symbols; keep all WP symbols untouched.

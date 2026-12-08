@@ -20,6 +20,7 @@ jobs:
           find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
           php tests/environment.php
           php tests/storage.php
+          python3 tools/build-translations.py /tmp/aypk-locales
       - name: Install audited locked dependencies
         run: |
           composer --version
@@ -78,7 +79,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.8.7-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.0-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -132,7 +133,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.8.7-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.0-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -180,7 +181,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.8.7-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.9.0-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
