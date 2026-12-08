@@ -7,6 +7,7 @@ final class Login
 {
     private const COOKIE = '__Host-aypk_pending';
     private static bool $native = false;
+    private static bool $frontend = false;
     private static ?array $pending = null;
 
     public static function target(\WP_User $user): bool
@@ -44,7 +45,7 @@ final class Login
         // Reject a password-only success for the selected account even outside wp-login.
         $denied = new \WP_Error('aypk_required', __('Passkey verification is required for this account.', 'ay-passkeys'));
         try {
-            if (!self::$native || !is_string($password) || $password === '' || strlen($password) > 4096
+            if ((!self::$native && !self::$frontend) || !is_string($password) || $password === '' || strlen($password) > 4096
                 || !wp_check_password($password, $result->user_pass, $result->ID)) {
                 return $denied;
             }
@@ -68,6 +69,36 @@ final class Login
         }
         // wp_signon() receives an error; it must not create a session or send auth cookies.
         return $denied;
+    }
+
+    /** Called only by the opt-in same-origin frontend login route. */
+    public static function beginFrontend(string $username,string $password): array|\WP_Error
+    {
+        self::$pending=null;
+        self::$frontend=true;
+        try {
+            self::origin();
+            self::cookie('',time()-3600);
+            $result=wp_signon(['user_login'=>$username,'user_password'=>$password,'remember'=>false],true);
+            if (is_wp_error($result)) {
+                if ($result->get_error_code()==='aypk_required' && self::$pending!==null) {
+                    $flow=self::$pending;
+                    unset($flow['url']);
+                    return ['status'=>'passkey_required','flow'=>$flow];
+                }
+                return new \WP_Error('aypk_login_failed',__('Unable to sign in.','ay-passkeys'),['status'=>401]);
+            }
+            if (!$result instanceof \WP_User || self::target($result)) {
+                return new \WP_Error('aypk_login_failed',__('Unable to sign in.','ay-passkeys'),['status'=>401]);
+            }
+            wp_set_current_user($result->ID);
+            return ['status'=>'authenticated'];
+        } catch (\Throwable $e) {
+            return new \WP_Error('aypk_login_failed',__('Unable to sign in.','ay-passkeys'),['status'=>401]);
+        } finally {
+            self::$frontend=false;
+            self::$pending=null;
+        }
     }
 
     /** A correct password is a pending login, not a visible password failure. */
@@ -122,22 +153,30 @@ final class Login
         ]);
     }
 
-    private static function post(string $name, int $max): string
+    private static function field(array $fields,string $name, int $max): string
     {
-        $value = $_POST[$name] ?? null;
+        $value = $fields[$name] ?? null;
         if (!is_string($value) || strlen($value) > $max) { throw new \InvalidArgumentException('Invalid request'); }
-        return wp_unslash($value);
+        return $value;
     }
 
     public static function finish(): void
     {
         nocache_headers();
+        $result=self::complete(wp_unslash($_POST));
+        if (is_wp_error($result)) { wp_send_json_error(['message'=>$result->get_error_message()],400); return; }
+        wp_send_json_success(['redirect'=>admin_url()]);
+    }
+
+    /** Shared one-use verification for native and custom frontend login. */
+    public static function complete(array $fields): array|\WP_Error
+    {
         $user = null;
         $method = 'passkey';
         $consumed = false;
         try {
             $origin = self::origin();
-            $id = self::post('user', 20);
+            $id = self::field($fields,'user', 20);
             $secret = $_COOKIE[self::COOKIE] ?? null;
             if (!ctype_digit($id) || !is_string($secret) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $secret)
                 || (int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
@@ -149,17 +188,17 @@ final class Login
             }
             global $wpdb;
             $store = new Storage($wpdb);
-            $options = $store->consume($user->ID, self::binding($user,$secret), 'authenticate', self::post('token', 100));
+            $options = $store->consume($user->ID, self::binding($user,$secret), 'authenticate', self::field($fields,'token', 100));
             self::cookie('', time()-3600);
             if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
             $consumed = true;
             $rp = (string) parse_url($origin, PHP_URL_HOST);
-            $mode = $_POST['method'] ?? 'passkey';
+            $mode = $fields['method'] ?? 'passkey';
             if ($mode === 'recovery') {
                 $method = 'recovery';
-                if (!Recovery::consume($user->ID,self::post('code',80))) { throw new \RuntimeException('Invalid recovery code'); }
+                if (!Recovery::consume($user->ID,self::field($fields,'code',80))) { throw new \RuntimeException('Invalid recovery code'); }
             } elseif ($mode === 'passkey') {
-            $json = self::post('credential', 262144);
+            $json = self::field($fields,'credential', 262144);
             $rawId = Assertion::id($json);
             $record = $store->find($user->ID, $rawId, $rp);
             if ($record === null) { throw new \RuntimeException('Unknown credential'); }
@@ -175,11 +214,10 @@ final class Login
             Recovery::log($fresh->ID,$method==='recovery'?'recovery_login':'passkey_login');
         } catch (\Throwable $e) {
             if ($consumed && $user instanceof \WP_User) { Recovery::log($user->ID,$method==='recovery'?'recovery_rejected':'login_rejected'); }
-            wp_send_json_error(['message'=>__('Passkey verification failed.', 'ay-passkeys')],400);
-            return;
+            return new \WP_Error('aypk_verification_failed',__('Passkey verification failed.', 'ay-passkeys'),['status'=>400]);
         }
         wp_set_current_user($user->ID);
         do_action('wp_login', $user->user_login, $user);
-        wp_send_json_success(['redirect'=>admin_url()]);
+        return ['status'=>'authenticated'];
     }
 }
