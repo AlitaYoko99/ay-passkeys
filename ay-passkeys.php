@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.7.4
+ * Version: 0.7.5
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -34,7 +34,14 @@ add_filter('wp_authenticate_user', [Throttle::class, 'beforePassword'], 5, 2);
 add_action('init', [Cleanup::class, 'schedule']);
 add_action(Cleanup::HOOK, [Cleanup::class, 'run']);
 add_action('deleted_user', [Cleanup::class, 'deleted']);
+register_activation_hook(__FILE__, [Cleanup::class, 'schedule']);
 register_deactivation_hook(__FILE__, [Cleanup::class, 'unschedule']);
+add_filter('plugin_action_links_' . plugin_basename(__FILE__), static function(array $links): array {
+    if (current_user_can('manage_options')) {
+        array_unshift($links, '<a href="' . esc_url(admin_url('options-general.php?page=ay-passkeys')) . '">' . esc_html__('Settings','ay-passkeys') . '</a>');
+    }
+    return $links;
+});
 add_action('wp_ajax_aypk_stepup_begin', [StepUp::class, 'begin']);
 add_action('admin_enqueue_scripts', [StepUp::class, 'enqueue'], 5);
 add_action('show_user_profile', [Recovery::class, 'render'], 20);

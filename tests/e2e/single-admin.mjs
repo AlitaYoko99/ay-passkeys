@@ -91,6 +91,25 @@ try{
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
     console.log('PASS: automatic passkey request, no repeated password form or red error, hidden backup code, successful login without extra click');
+    const lifecycle=(operation,...args)=>execFileSync('php',['tests/e2e/upgrade-lifecycle.php',process.env.AYPK_FIXTURE+'/wordpress',operation,...args],{encoding:'utf8'}).trim();
+    if(process.env.AYPK_UPGRADE_BASELINE==='1'){
+        const before=lifecycle('snapshot');
+        assert.match(before,/^[0-9a-f]{64}$/);
+        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.7.5-development.zip'));
+        assert.equal(lifecycle('snapshot'),before);
+        assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
+        console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');
+        await page.goto(origin+'/wp-admin/plugins.php');
+        await page.locator('tr[data-plugin="ay-passkeys/ay-passkeys.php"] a[href*="page=ay-passkeys"]').waitFor();
+        console.log('PASS: plugin list has direct Settings link');
+        await page.goto('about:blank');
+        await context.clearCookies();
+        await login();
+        await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+        await page.evaluate(()=>window.__aypkRelease());
+        await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+        console.log('PASS: original passkey signs in after ZIP update');
+    }
     await page.goto('about:blank');
     await context.clearCookies();
     await login();
@@ -128,6 +147,21 @@ try{
     await page.evaluate(()=>window.__aypkRelease());
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     console.log('PASS: restoring plugin folder restores protection and denies password-only session');
+    const beforeDeactivation=lifecycle('snapshot');
+    console.log(lifecycle('deactivate'));
+    await page.goto('about:blank');
+    await context.clearCookies();
+    await login();
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    console.log(lifecycle('activate'));
+    assert.equal(lifecycle('snapshot'),beforeDeactivation);
+    assert.equal((await context.request.get(origin+'/wp-admin/',{maxRedirects:0})).status(),302);
+    await context.clearCookies();
+    await login();
+    await page.waitForFunction(()=>window.__aypkAutoRequested===true);
+    await page.evaluate(()=>window.__aypkRelease());
+    await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
+    console.log('PASS: deactivate/reactivate preserves state and rejects password-only session');
     assert.equal(readFileSync(wp+'/wp-config.php','utf8'),config);
     console.log('PASS: entire workflow without modifying wp-config.php');
 }finally{await browser.close();}

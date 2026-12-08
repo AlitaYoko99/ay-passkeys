@@ -13,7 +13,7 @@ mysql -uroot -proot -e "CREATE DATABASE aypk_e2e CHARACTER SET utf8mb4; CREATE U
 curl --fail --silent --show-error --location --retry 3 "https://wordpress.org/wordpress-$WP_VERSION.tar.gz" -o "$fixture/wordpress.tar.gz"
 tar -xzf "$fixture/wordpress.tar.gz" -C "$fixture"
 wp="$fixture/wordpress"
-test -f "$repo/dist/ay-passkeys-0.7.4-development.zip"
+test -f "$repo/dist/ay-passkeys-0.7.5-development.zip"
 cat > "$wp/wp-config.php" <<'PHP'
 <?php
 define('DB_NAME', 'aypk_e2e');
@@ -54,7 +54,11 @@ fi
 for key in AUTH_KEY SECURE_AUTH_KEY LOGGED_IN_KEY NONCE_KEY AUTH_SALT SECURE_AUTH_SALT LOGGED_IN_SALT NONCE_SALT; do
   sed -i "/define('ABSPATH'/i define('$key', '$(openssl rand -hex 32)');" "$wp/wp-config.php"
 done
-php "$repo/tests/e2e/install.php" "$wp" "$repo/dist/ay-passkeys-0.7.4-development.zip"
+archive="$repo/dist/ay-passkeys-0.7.5-development.zip"
+if [[ "${AYPK_UPGRADE_BASELINE:-0}" == "1" ]]; then
+  archive="$repo/baseline/ay-passkeys-0.7.4-development.zip"
+fi
+php "$repo/tests/e2e/install.php" "$wp" "$archive"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=aypk.test' -addext 'subjectAltName=DNS:aypk.test' -keyout "$fixture/key.pem" -out "$fixture/cert.pem" 2>/dev/null
 PHP_CLI_SERVER_WORKERS=4 php -d opcache.enable_cli=0 -S 127.0.0.1:8089 -t "$wp" >"$fixture/php.log" 2>&1 &
 node "$repo/tests/e2e/proxy.mjs" "$fixture" >"$fixture/proxy.log" 2>&1 &
