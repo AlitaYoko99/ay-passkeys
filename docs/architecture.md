@@ -118,3 +118,6 @@ Native WordPress interface and server response messages localized with standard 
 
 ## 0.9.1 Plugin Check remediation
 Based on the supplied 2026-12-08 report. Use wp_parse_url, verify AJAX nonce before reading form fields, pass already-unslashed role/action inputs explicitly, validate headers and secrets without changing bytes, translator placeholder comments, Tested up to 6.9 (tested 6.9.10). Targeted PHPCS exceptions for necessary custom atomic DB queries, guest challenge instead of logged-in nonce, core wp_login event, read-only display state, and bundled translation loading for independent ZIP delivery. No caching of authentication state or weakening of verification. No global exclusions. Official checker must be rerun on the built ZIP.
+
+## 0.9.2 WordPress 7.2 compatibility
+The supplied Plugin Check screenshot on WordPress 7.2 shows exactly one remaining metadata error: outdated_tested_upto_header (6.9 < 7.2). CI run 48133730156 at commit 4758582871d2336c137e5f36624756fb8776e4a1 passed all eight jobs for the actual v0.9.1 package, including WordPress 7.2, 6.9.10, 6.6.9, fresh and upgraded single-admin and frontend on 7.2. Set Tested up to: 7.2, increment version to 0.9.2 and align package fixture and catalog metadata. No runtime security or UI changes. Re-run Plugin Check on the new package for confirmation.

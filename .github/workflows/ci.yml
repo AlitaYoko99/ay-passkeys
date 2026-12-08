@@ -79,7 +79,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.9.1-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -139,7 +139,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.9.1-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -187,7 +187,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.9.1-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.9.2-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
