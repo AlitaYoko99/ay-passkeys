@@ -439,7 +439,7 @@ try {
     await page.locator('#aypk-verify').click();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     await page.goto(origin+'/wp-admin/options-general.php?page=ay-passkeys');
-    assert.match(await page.locator('body').innerText(),/recovery_login/);
+    assert.match(await page.locator('body').innerText(),/Backup code sign-in/);
     assert.ok(!(await page.locator('body').innerText()).includes(codes[0]));
     pass('security log records recovery event without plaintext code');
     // Exercise protected administrator policy form, including altered payload after fresh assertion.
