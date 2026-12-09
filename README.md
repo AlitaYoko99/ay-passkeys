@@ -1,4 +1,4 @@
-# AY Passkeys v0.9.6 – preview
+# AY Passkeys v0.9.7 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
@@ -9,9 +9,9 @@ Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Co
 5. Optional advanced role policy is available for larger installations. Existing configured policies and personal protection persist on update.
 6. Server recovery: `wp ay-passkeys recovery <user-id>`, or temporarily deactivate the plugin/rename its folder using server access. Restoring the plugin restores stored protection.
 
-No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
+No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. A persistent administrative warning is shown on Multisite. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
 
-Build using `bash tools/build.sh` (locked Composer dependencies and scoped runtime). See [architecture](docs/architecture.md).
+Build using `bash tools/build.sh` (locked Composer dependencies, GnuPG and a signed PHP-Scoper PHAR verified against the documented publisher fingerprint before execution). See [architecture](docs/architecture.md).
 
 ## Security reporting
 

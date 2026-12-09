@@ -153,5 +153,6 @@
   "Passkey removed": "Passkey entfernt",
   "Personal protection activated": "Persönlicher Schutz aktiviert",
   "Personal protection deactivated": "Persönlicher Schutz deaktiviert",
-  "AY Passkeys database cleanup failed. Check database permissions before retrying.": "Die Datenbankbereinigung von AY Passkeys ist fehlgeschlagen. Prüfe die Datenbankberechtigungen, bevor du es erneut versuchst."
+  "AY Passkeys database cleanup failed. Check database permissions before retrying.": "Die Datenbankbereinigung von AY Passkeys ist fehlgeschlagen. Prüfe die Datenbankberechtigungen, bevor du es erneut versuchst.",
+  "AY Passkeys does not protect WordPress Multisite. Passkey enforcement is inactive on this network. Do not rely on this plugin for authentication protection here.": "AY Passkeys schützt WordPress Multisite nicht. Die Passkey-Pflicht ist in diesem Netzwerk inaktiv. Verlasse dich hier nicht auf den Authentifizierungsschutz dieses Plugins."
 }

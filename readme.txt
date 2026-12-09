@@ -4,7 +4,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.6
+Stable tag: 0.9.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ No. The plugin uses the browser WebAuthn interface and local WordPress storage. 
 5. Optionally require passkey protection for selected WordPress roles.
 
 == Changelog ==
+= 0.9.7 =
+* Explicit administrative warning on unsupported Multisite networks; verify the build tool's publisher signature before execution. Single-site authentication unchanged.
+
 = 0.9.6 =
 * Release preparation: contributor metadata, screenshot captions and private security reporting instructions. No authentication, database or interface changes.
 

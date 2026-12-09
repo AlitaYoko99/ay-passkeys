@@ -13,6 +13,17 @@ composer audit --locked
 cp -R vendor composer.json composer.lock "$work/input/"
 # Pinned build tool, not shipped with the plugin.
 curl --fail --silent --show-error --location --retry 3 https://github.com/humbug/php-scoper/releases/download/0.18.17/php-scoper.phar -o "$work/scoper.phar"
+# Verify the upstream detached signature before executing the PHAR.
+# Publisher fingerprint documented by PHP-Scoper at tag 0.18.17.
+signer=74A754C9778AA03AA451D1C1A000F927D67184EE
+curl --fail --silent --show-error --location --retry 3 https://github.com/humbug/php-scoper/releases/download/0.18.17/php-scoper.phar.asc -o "$work/scoper.phar.asc"
+mkdir -m 700 "$work/gnupg"
+gpg --homedir "$work/gnupg" --batch --keyserver hkps://keys.openpgp.org --recv-keys "$signer"
+gpg --homedir "$work/gnupg" --batch --no-auto-key-retrieve --status-fd 1 --verify "$work/scoper.phar.asc" "$work/scoper.phar" > "$work/scoper-signature.status"
+# VALIDSIG contains the signing key fingerprint and (for subkeys) the primary key fingerprint.
+awk -v signer="$signer" '$1=="[GNUPG:]" && $2=="VALIDSIG" && ($3==signer || $NF==signer) {ok=1} END {exit !ok}' "$work/scoper-signature.status"
+echo "PHP-Scoper signature verified against pinned publisher fingerprint $signer"
+sha256sum "$work/scoper.phar"
 php "$work/scoper.phar" --version
 cp tools/scoper.inc.php "$work/input/scoper.inc.php"
 (

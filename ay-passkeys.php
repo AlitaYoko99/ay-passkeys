@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.9.6
+ * Version: 0.9.7
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -95,6 +95,17 @@ add_action('admin_enqueue_scripts', [Profile::class, 'enqueue']);
 add_action('wp_ajax_aypk_enroll_begin', [Profile::class, 'begin']);
 add_action('wp_ajax_aypk_enroll_finish', [Profile::class, 'finish']);
 add_action('wp_ajax_aypk_manage', [Profile::class, 'manage']);
+
+/** A network is explicitly unsupported; show a persistent warning, not a false protection claim. */
+function multisite_notice(): void
+{
+    if (!is_multisite() || (!current_user_can('manage_options') && !current_user_can('manage_network_options'))) {
+        return;
+    }
+    echo '<div class="notice notice-error"><p>' . esc_html__('AY Passkeys does not protect WordPress Multisite. Passkey enforcement is inactive on this network. Do not rely on this plugin for authentication protection here.', 'ay-passkeys') . '</p></div>';
+}
+add_action('admin_notices', __NAMESPACE__ . '\\multisite_notice');
+add_action('network_admin_notices', __NAMESPACE__ . '\\multisite_notice');
 
 add_action('admin_menu', static function (): void {
     add_options_page(
