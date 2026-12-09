@@ -67,7 +67,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        wordpress: ['6.6.9', '6.9.10', '7.2']
+        include:
+          - {wordpress: '6.6.9', php: '8.2'}
+          - {wordpress: '6.9.10', php: '8.3'}
+          - {wordpress: '7.2', php: '8.2'}
+          - {wordpress: '7.2', php: '8.4'}
+          - {wordpress: '7.2', php: '8.5'}
     env:
       WP_VERSION: ${{ matrix.wordpress }}
     steps:
@@ -78,6 +83,19 @@ jobs:
         with:
           name: ay-passkeys-development-package
           path: dist
+      - name: Set up explicit PHP runtime
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, mbstring, openssl, json, curl, dom, intl, zip
+          coverage: none
+          tools: none
+      - name: Verify PHP runtime
+        env:
+          EXPECTED_PHP: ${{ matrix.php }}
+        run: |
+          php -v
+          php -r 'if (PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) exit(1);'
       - name: Verify ZIP checksum
         run: cd dist && sha256sum -c ay-passkeys-0.9.7-development.zip.sha256
       - name: Generate isolated fixture password
