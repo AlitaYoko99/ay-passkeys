@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: AY Passkeys
- * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.9.8
+ * Description: Passkey-based two-step authentication for WordPress accounts.
+ * Version: 1.0.0-rc.1
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
@@ -131,9 +131,6 @@ function render_settings(): void
         __('Current request uses HTTPS', 'ay-passkeys') => is_ssl(),
     ];
     echo '<div class="wrap"><h1>' . esc_html__('AY Passkeys', 'ay-passkeys') . '</h1>';
-    echo '<div class="notice notice-warning inline"><p>' .
-        esc_html__('Preview release: test on a separate HTTPS WordPress installation before using on a live site. Protection starts only after explicit activation.', 'ay-passkeys') .
-        '</p></div>';
     echo '<h2>'.esc_html__('My account','ay-passkeys').'</h2>';
     echo '<p>'.esc_html(Policy::target(wp_get_current_user())?__('Passkey protection is active.','ay-passkeys'):__('Passkey protection is not active. Register your passkey and activate protection for your own account.','ay-passkeys')).'</p>';
     echo '<p><a class="button button-primary" href="'.esc_url(admin_url('profile.php').'#aypk-enrollment').'">'.esc_html__('Manage my passkeys','ay-passkeys').'</a></p>';

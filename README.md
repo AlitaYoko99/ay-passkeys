@@ -1,6 +1,6 @@
-# AY Passkeys v0.9.8 – preview
+# AY Passkeys v1.0.0-rc.1 – release candidate
 
-Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
+Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This release candidate is for testing only. Independent security review and explicit publication approval remain outstanding.
 
 1. Open Settings > AY Passkeys, then Manage my passkeys.
 2. Register your passkey in your profile.

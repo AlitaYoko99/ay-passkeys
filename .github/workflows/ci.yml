@@ -97,13 +97,13 @@ jobs:
           php -v
           php -r 'if (PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) exit(1);'
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-1.0.0-rc.1-development.zip.sha256
       - name: Verify actual packaged WebAuthn library on this PHP runtime
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
-          unzip -q dist/ay-passkeys-0.9.8-development.zip -d "$work"
+          unzip -q dist/ay-passkeys-1.0.0-rc.1-development.zip -d "$work"
           mkdir "$work/ay-passkeys/tests"
           python3 - "$work/ay-passkeys" <<'PY'
           from pathlib import Path
@@ -176,7 +176,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-1.0.0-rc.1-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -240,7 +240,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-1.0.0-rc.1-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
@@ -269,7 +269,7 @@ jobs:
         run: |
           set -euo pipefail
           version="$(sed -n 's/^ \* Version: //p' ay-passkeys.php)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
           archive="ay-passkeys-$version-development.zip"
           (cd dist && sha256sum -c "$archive.sha256")
           mkdir -p plugin-check-build

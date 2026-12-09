@@ -4,7 +4,7 @@ set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo"
 version="$(sed -n 's/^ \* Version: //p' ay-passkeys.php)"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/input" "$work/package/ay-passkeys" dist
@@ -35,7 +35,7 @@ cp tools/scoper.inc.php "$work/input/scoper.inc.php"
 composer --working-dir="$work/scoped" config autoloader-suffix AYPKVendor070
 composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authoritative --no-plugins --no-scripts
 pkg="$work/package/ay-passkeys"
-cp -R ay-passkeys.php uninstall.php src assets readme.txt README.md LICENSE composer.json composer.lock "$pkg/"
+cp -R ay-passkeys.php uninstall.php src assets readme.txt README.md SECURITY.md LICENSE composer.json composer.lock "$pkg/"
 python3 tools/build-translations.py "$pkg/languages"
 cp -R "$work/scoped/vendor" "$pkg/vendor"
 php tools/patch-scoped.php "$pkg/vendor"

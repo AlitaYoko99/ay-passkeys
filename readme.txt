@@ -4,7 +4,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.8
+Stable tag: 1.0.0-rc.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,7 +29,7 @@ Source code, build instructions and SDK documentation: https://github.com/AlitaY
 
 Report suspected vulnerabilities privately: https://github.com/AlitaYoko99/ay-passkeys/security/advisories/new
 
-This is a release-preparation build, not yet independently security-reviewed or approved for distribution on WordPress.org.
+This is a release candidate for version 1.0.0, intended for testing. It is not yet independently security-reviewed or approved for public distribution.
 
 == Installation ==
 Upload the plugin ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
@@ -64,10 +64,13 @@ No. The plugin uses the browser WebAuthn interface and local WordPress storage. 
 5. Optionally require passkey protection for selected WordPress roles.
 
 == Changelog ==
+= 1.0.0-rc.1 =
+* Release candidate: finalize the plugin description and settings presentation. Retain the tested authentication flow and package safeguards. Not a stable release.
+
 = 0.9.8 =
 * Fix the packaged Symfony date polyfill alias order on PHP 8.2. Verify the actual scoped package on each tested PHP runtime; authentication logic unchanged.
 
-= 0.9.8 =
+= 0.9.7 =
 * Explicit administrative warning on unsupported Multisite networks; verify the build tool's publisher signature before execution. Single-site authentication unchanged.
 
 = 0.9.6 =

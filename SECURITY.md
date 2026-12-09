@@ -8,7 +8,7 @@ Include the AY Passkeys version, WordPress and PHP versions, relevant configurat
 
 ## Supported versions
 
-AY Passkeys is currently in release preparation. Please use the latest development package for testing. No stable support commitment is in effect until version 1.0.0 is approved for publication.
+AY Passkeys is currently in release preparation. Please use the latest release candidate for testing. No stable support commitment is in effect until version 1.0.0 is approved for publication.
 
 ## Scope
 

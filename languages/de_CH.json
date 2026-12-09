@@ -75,7 +75,6 @@
   "Password confirmation storage is unavailable.": "Der Speicher für Passwortbestätigungen ist nicht verfügbar.",
   "Policy rejected. Check password, enrollment and selected roles.": "Richtlinie abgelehnt. Prüfe Passwort, registrierte Passkeys und ausgewählte Rollen.",
   "Policy saved.": "Richtlinie gespeichert.",
-  "Preview release: test on a separate HTTPS WordPress installation before using on a live site. Protection starts only after explicit activation.": "Vorschauversion: Teste das Plugin auf einer separaten HTTPS-WordPress-Installation, bevor du es produktiv einsetzt. Der Schutz beginnt erst nach ausdrücklicher Aktivierung.",
   "Protection may have been saved. Reload and sign in again to check its status.": "Der Schutz wurde möglicherweise gespeichert. Lade die Seite neu und melde dich erneut an, um den Status zu prüfen.",
   "Recovery session: register a replacement passkey, then sign out and use it to sign in again. Existing credentials cannot be changed here.": "Anmeldung per Backup-Code: Registriere einen Ersatz-Passkey, melde dich ab und anschliessend damit wieder an. Vorhandene Passkeys können hier nicht geändert werden.",
   "Register a passkey, save your backup codes and activate it.": "Registriere einen Passkey, sichere deine Backup-Codes und aktiviere den Passkey.",
