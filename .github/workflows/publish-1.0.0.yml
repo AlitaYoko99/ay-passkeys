@@ -1,0 +1,55 @@
+name: Publish approved AY Passkeys 1.0.0
+on:
+  push:
+    branches: ['publish/1.0.0']
+    paths: ['.github/workflows/publish-1.0.0.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Publish only the exact approved package
+        run: |
+          set -euo pipefail
+          target=a512bddf5046e803bb0ca983d2a0556e801072d3
+          tag=v1.0.0
+          repo="$GITHUB_REPOSITORY"
+          test "$repo" = "AlitaYoko99/ay-passkeys"
+          test "$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)" = "$target"
+          test "$(gh api "repos/$repo/actions/runs/48293060726" --jq .conclusion)" = success
+          test "$(gh api "repos/$repo/actions/runs/48293060726" --jq .head_sha)" = "$target"
+          gh run download 48293060726 --repo "$repo" --name ay-passkeys-development-package --dir verified
+          echo '8820265e5e95c3985f8951053f1e57aaec431e8a03f04c10974fafa1df757e85  verified/ay-passkeys-1.0.0-development.zip' | sha256sum -c -
+          unzip -tq verified/ay-passkeys-1.0.0-development.zip
+          mkdir release
+          cp verified/ay-passkeys-1.0.0-development.zip release/ay-passkeys-1.0.0.zip
+          (cd release && sha256sum ay-passkeys-1.0.0.zip > ay-passkeys-1.0.0.zip.sha256)
+          if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing to overwrite.' >&2
+            exit 1
+          fi
+          cat > release-notes.md <<'NOTES'
+          First stable release of AY Passkeys.
+
+          - Passkey second factor after the WordPress password; one-time backup codes and optional role policies.
+          - Native WordPress administration and optional frontend SDK.
+          - Single-site WordPress 6.6+, PHP 8.2+, HTTPS with a DNS hostname.
+          - Internal review and automated tests across PHP 8.2–8.5. No independent security audit.
+          - Known limitation: intermittent public-key decoding failure during some PHP 8.2 registration attempts. Subsequent targeted tests succeeded, but the underlying cause remains unknown. Retry using a fresh registration ceremony. Keep a working passkey, backup codes and server access; activate protection only after successful setup.
+          - Multisite and arbitrary third-party authentication integrations are not supported as universally compatible.
+
+          CI: https://github.com/AlitaYoko99/ay-passkeys/actions/runs/48293060726
+          Private security reporting: https://github.com/AlitaYoko99/ay-passkeys/security/advisories/new
+          Install the attached plugin ZIP, not the automatically generated source archive.
+          NOTES
+          gh release create "$tag" --repo "$repo" --target "$target" --title "AY Passkeys 1.0.0" --notes-file release-notes.md --draft release/ay-passkeys-1.0.0.zip release/ay-passkeys-1.0.0.zip.sha256
+          gh release edit "$tag" --repo "$repo" --draft=false --latest
+          gh release view "$tag" --repo "$repo" --json url,tagName,isDraft,isPrerelease,assets,targetCommitish
