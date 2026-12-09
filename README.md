@@ -1,4 +1,4 @@
-# AY Passkeys v0.9.5 – preview
+# AY Passkeys v0.9.6 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
@@ -12,6 +12,10 @@ Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Co
 No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
 
 Build using `bash tools/build.sh` (locked Composer dependencies and scoped runtime). See [architecture](docs/architecture.md).
+
+## Security reporting
+
+Report suspected vulnerabilities privately using [GitHub's reporting form](https://github.com/AlitaYoko99/ay-passkeys/security/advisories/new). See [SECURITY.md](https://github.com/AlitaYoko99/ay-passkeys/blob/main/SECURITY.md). Do not include credentials or exploit details in public issues.
 
 ## Updates and deactivation
 Upload the new ZIP and choose Replace current with uploaded. Do not delete the old plugin first. Existing credentials, backup codes and protection settings are retained. The plugin's Settings link is available on the Plugins page. Deactivation temporarily disables protection without removing stored account data; reactivation restores it. Keep your backup codes and server access available.

@@ -129,7 +129,7 @@ try{
     if(process.env.AYPK_UPGRADE_BASELINE==='1'){
         const before=lifecycle('snapshot');
         assert.match(before,/^[0-9a-f]{64}$/);
-        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.9.5-development.zip'));
+        console.log(lifecycle('upgrade',process.env.GITHUB_WORKSPACE+'/dist/ay-passkeys-0.9.6-development.zip'));
         assert.equal(lifecycle('snapshot'),before);
         assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
         console.log('PASS: upgrade preserves credential, recovery batch, protection, policy, handle and verified session');

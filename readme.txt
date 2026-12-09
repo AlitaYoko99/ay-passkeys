@@ -1,9 +1,10 @@
 === AY Passkeys ===
+Contributors: alitayoko
 Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.5
+Stable tag: 0.9.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,6 +26,8 @@ No account with an external provider, tracking, telemetry or paid service is req
 Requirements: HTTPS, a DNS hostname, PHP 8.2 or newer, OpenSSL and JSON, and a single-site WordPress installation. WordPress Multisite is not supported. Do not convert a protected single-site installation to Multisite: AY Passkeys does not enforce protection on a network. Arbitrary SSO and third-party authentication integrations are not guaranteed.
 
 Source code, build instructions and SDK documentation: https://github.com/AlitaYoko99/ay-passkeys
+
+Report suspected vulnerabilities privately: https://github.com/AlitaYoko99/ay-passkeys/security/advisories/new
 
 This is a release-preparation build, not yet independently security-reviewed or approved for distribution on WordPress.org.
 
@@ -53,7 +56,17 @@ On supported single-site installations, explicit WordPress plugin deletion perma
 
 No. The plugin uses the browser WebAuthn interface and local WordPress storage. Your device or browser may independently synchronize passkeys through its own provider.
 
+== Screenshots ==
+1. Register a passkey directly in your WordPress profile.
+2. Save the automatically generated backup codes before activating protection. Codes are redacted in this example.
+3. Complete your sign-in with a passkey or choose a backup code instead.
+4. Manage registered passkeys in your WordPress profile.
+5. Optionally require passkey protection for selected WordPress roles.
+
 == Changelog ==
+= 0.9.6 =
+* Release preparation: contributor metadata, screenshot captions and private security reporting instructions. No authentication, database or interface changes.
+
 = 0.9.5 =
 * Serialize login completion with credential revocation and bind issued sessions to the verified security context. Clarify recovery and multisite limitations.
 
