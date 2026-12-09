@@ -4,7 +4,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.0.0-rc.1
+Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -29,12 +29,16 @@ Source code, build instructions and SDK documentation: https://github.com/AlitaY
 
 Report suspected vulnerabilities privately: https://github.com/AlitaYoko99/ay-passkeys/security/advisories/new
 
-This is a release candidate for version 1.0.0, intended for testing. It is not yet independently security-reviewed or approved for public distribution.
+Security checks include internal source review and automated tests; no independent security audit has been performed. Always keep a site backup and a working recovery path.
 
 == Installation ==
-Upload the plugin ZIP in Plugins > Add New > Upload Plugin on a disposable single-site test installation. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
+Install AY Passkeys through Plugins > Add New, or upload the plugin ZIP. Test on a separate single-site installation before enabling protection on a live site. No wp-config.php changes are required. Use Settings > AY Passkeys and your own profile to register a passkey, save recovery codes and activate protection. No Composer installation is required for the packaged ZIP.
 
 == Frequently Asked Questions ==
+
+= Are there known compatibility limitations? =
+
+During internal browser testing with PHP 8.2, an intermittent WebAuthn public-key decoding error rejected some registration attempts. Subsequent targeted tests succeeded, but the cause has not been confirmed. If registration fails, retry with a new registration ceremony; do not enable protection until registration has succeeded and you have saved your backup codes. Existing protected accounts should keep their working passkey and backup codes. Report recurring failures with your WordPress, PHP and browser versions. No independent security audit has been performed.
 
 = Does this replace the WordPress password? =
 
@@ -64,6 +68,9 @@ No. The plugin uses the browser WebAuthn interface and local WordPress storage. 
 5. Optionally require passkey protection for selected WordPress roles.
 
 == Changelog ==
+= 1.0.0 =
+* Finalize release metadata and documentation, including the observed registration reliability limitation and security reporting policy. Authentication behavior and dependencies are unchanged from RC1.
+
 = 1.0.0-rc.1 =
 * Release candidate: finalize the plugin description and settings presentation. Retain the tested authentication flow and package safeguards. Not a stable release.
 

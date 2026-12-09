@@ -40,11 +40,11 @@ switch ($operation) {
         add_filter('filesystem_method',static fn()=> 'direct');
         wp_set_current_user($user->ID);
         $archive=realpath($argv[3]??'');
-        if ($archive!==realpath(getenv('GITHUB_WORKSPACE').'/dist/ay-passkeys-1.0.0-rc.1-development.zip')) { throw new RuntimeException('Unexpected archive'); }
+        if ($archive!==realpath(getenv('GITHUB_WORKSPACE').'/dist/ay-passkeys-1.0.0-development.zip')) { throw new RuntimeException('Unexpected archive'); }
         $upgrader=new Plugin_Upgrader(new Automatic_Upgrader_Skin());
         $result=$upgrader->install($archive,['overwrite_package'=>true]);
-        if ($result!==true || $version()!=='1.0.0-rc.1' || !is_plugin_active($plugin)) { throw new RuntimeException('ZIP replacement failed or plugin inactive'); }
-        echo "PASS: WordPress Plugin_Upgrader replaced active v0.7.4 with v1.0.0-rc.1.\n";
+        if ($result!==true || $version()!=='1.0.0' || !is_plugin_active($plugin)) { throw new RuntimeException('ZIP replacement failed or plugin inactive'); }
+        echo "PASS: WordPress Plugin_Upgrader replaced active v0.7.4 with v1.0.0.\n";
         break;
     case 'deactivate':
         if (!is_plugin_active($plugin)||!wp_next_scheduled(AY\Passkeys\Cleanup::HOOK)) { throw new RuntimeException('Plugin or cleanup not active'); }

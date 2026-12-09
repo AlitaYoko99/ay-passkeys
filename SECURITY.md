@@ -8,8 +8,8 @@ Include the AY Passkeys version, WordPress and PHP versions, relevant configurat
 
 ## Supported versions
 
-AY Passkeys is currently in release preparation. Please use the latest release candidate for testing. No stable support commitment is in effect until version 1.0.0 is approved for publication.
+Security fixes are intended for the latest published stable version. Earlier development and release-candidate builds are not supported after the stable release. No stable release is implied by the presence of a source branch or a version number in a test package.
 
 ## Scope
 
-AY Passkeys supports single-site WordPress installations. Multisite and arbitrary third-party authentication integrations are not supported as universally compatible. A successful Plugin Check or automated CI suite is not an independent security audit.
+AY Passkeys supports single-site WordPress installations. Multisite and arbitrary third-party authentication integrations are not supported as universally compatible. The project uses internal review and automated tests. No independent security audit or certification has been performed; no guarantee of complete security is implied.

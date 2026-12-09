@@ -1,6 +1,6 @@
-# AY Passkeys v1.0.0-rc.1 – release candidate
+# AY Passkeys v1.0.0
 
-Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This release candidate is for testing only. Independent security review and explicit publication approval remain outstanding.
+Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). The project uses internal source review and automated security and integration tests; no independent security audit has been performed.
 
 1. Open Settings > AY Passkeys, then Manage my passkeys.
 2. Register your passkey in your profile.
@@ -9,9 +9,13 @@ Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Co
 5. Optional advanced role policy is available for larger installations. Existing configured policies and personal protection persist on update.
 6. Server recovery: `wp ay-passkeys recovery <user-id>`, or temporarily deactivate the plugin/rename its folder using server access. Restoring the plugin restores stored protection.
 
-No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. A persistent administrative warning is shown on Multisite. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
+No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. A persistent administrative warning is shown on Multisite. Automated upgrade and recovery paths have been tested. Broader physical-device, MariaDB and third-party plugin/SSO compatibility have not been comprehensively verified.
 
 Build using `bash tools/build.sh` (locked Composer dependencies, GnuPG and a signed PHP-Scoper PHAR verified against the documented publisher fingerprint before execution). See [architecture](docs/architecture.md).
+
+## Known registration limitation
+
+During internal browser testing with PHP 8.2, an intermittent WebAuthn public-key decoding error rejected some registration attempts. Subsequent targeted tests succeeded, but the cause has not been confirmed. If registration fails, retry with a new registration ceremony; do not enable protection until registration has succeeded and you have saved your backup codes. Existing protected accounts should keep their working passkey and backup codes. Report recurring failures with your WordPress, PHP and browser versions. No independent security audit has been performed.
 
 ## Security reporting
 
