@@ -168,7 +168,7 @@ try {
     pass('new registration after removal succeeds');
 
     let active=secondAuthenticator.authenticatorId;
-    for(let i=0;i<30;i++){
+    for(let i=0;i<120;i++){
         execFileSync('php',['tests/e2e/reset-throttle.php',process.env.AYPK_FIXTURE+'/wordpress']);
         await page.locator('#aypk-password').fill(password);
         page.once('dialog',d=>d.accept());
@@ -185,6 +185,6 @@ try {
         assert.equal((await done).status(),200,'re-registration cycle '+(i+1));
         await page.waitForFunction(()=>document.querySelector('#aypk-result').textContent.includes('Passkey registered'));
         assert.equal(await row.count(),1);
-        console.log('PASS: repeated removal/re-registration '+(i+1)+'/30');
+        console.log('PASS: repeated removal/re-registration '+(i+1)+'/120');
     }
 }finally{await browser.close();}
