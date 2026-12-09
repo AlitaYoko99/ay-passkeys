@@ -159,10 +159,20 @@ jobs:
       - name: Install browser driver
         run: npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
       - name: Single administrator first-run and recovery
+        env:
+          AYPK_RELEASE_SCREENSHOTS: '1'
         run: node tests/e2e/single-admin.mjs
       - name: Verify permanent uninstall on fresh single-admin fixture
         if: matrix.baseline == '0'
         run: php tests/e2e/uninstall.php "$AYPK_FIXTURE/wordpress"
+      - name: Upload authentic release screenshot candidates
+        if: matrix.baseline == '0' && success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ay-passkeys-release-screenshots
+          path: release-screenshots/screenshot-*.png
+          if-no-files-found: error
+          retention-days: 30
       - name: Print single-admin fixture errors on failure
         if: failure()
         run: |

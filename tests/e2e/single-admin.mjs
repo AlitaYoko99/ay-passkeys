@@ -23,7 +23,18 @@ try{
             return original(options);
         };
     });
+    // Capture genuine browser views from the fresh disposable fixture only.
+    const capture=process.env.AYPK_RELEASE_SCREENSHOTS==='1' && process.env.AYPK_UPGRADE_BASELINE==='0';
+    const {mkdirSync}=await import('node:fs');
+    const output=process.env.GITHUB_WORKSPACE+'/release-screenshots';
+    if(capture)mkdirSync(output,{recursive:true});
     const page=await context.newPage();
+    const screenshot=async(number,locator=null,mask=[])=>{
+        if(!capture)return;
+        if(locator)await locator.scrollIntoViewIfNeeded();
+        await page.screenshot({path:output+'/screenshot-'+number+'.png',animations:'disabled',caret:'hide',mask,maskColor:'#d1d5db'});
+    };
+    if(capture)await page.setViewportSize({width:1440,height:1000});
     page.setDefaultTimeout(20000);
     page.on('pageerror',e=>console.log('Browser exception: '+e.name));
     page.on('response',r=>{if(r.url().endsWith('/wp-admin/admin-ajax.php'))console.log('AJAX HTTP '+r.status()+' '+new URLSearchParams(r.request().postData()||'').get('action'));});
@@ -36,6 +47,12 @@ try{
     await login();
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     await page.goto(origin+'/wp-admin/options-general.php?page=ay-passkeys');
+    if(capture){
+        const policy=page.locator('details').filter({has:page.getByText('Advanced role policy',{exact:true})});
+        await policy.locator('summary').click();
+        await screenshot(5,policy);
+        await policy.locator('summary').click();
+    }
     await page.getByRole('link',{name:'Manage my passkeys'}).click();
     await page.waitForLoadState('load');
     await page.locator('#aypk-enrollment').waitFor();
@@ -46,6 +63,7 @@ try{
     assert.equal(await page.locator('#aypk-personal-actions').isVisible(),false);
     const legacy=process.env.AYPK_UPGRADE_BASELINE==='1';
     if(legacy)assert.equal(await page.locator('#aypk-personal-prerequisite').isVisible(),true);
+    await screenshot(1,page.locator('#aypk-enrollment'));
     await page.locator('#aypk-password').fill(password);
     await page.locator('#aypk-label').fill('My passkey');
     await page.locator('#aypk-register').click();
@@ -72,6 +90,8 @@ try{
     await page.locator('#aypk-personal-confirm').waitFor();
     const codes=(await page.locator('#aypk-personal-codes').textContent()).trim().split('\n');
     assert.equal(codes.length,10);assert.equal(new Set(codes).size,10);
+    // Never include readable backup codes in an artifact, even for a disposable fixture.
+    await screenshot(2,page.locator('#aypk-personal'),[page.locator('#aypk-personal-codes')]);
     const download=page.waitForEvent('download');
     await page.locator('#aypk-personal-download').click();
     const savedFile=await download;
@@ -95,10 +115,16 @@ try{
     assert.equal(await page.locator('#loginform').count(),0);
     assert.equal(await page.locator('#login_error').count(),0);
     assert.equal(await page.locator('#aypk-recovery-code').isVisible(),false);
+    await screenshot(3,page.locator('#aypk-login'));
     await page.evaluate(()=>window.__aypkRelease());
     await page.waitForURL(url=>url.pathname.startsWith('/wp-admin/'));
     assert.equal((await context.request.get(origin+'/wp-admin/profile.php',{maxRedirects:0})).status(),200);
     console.log('PASS: automatic passkey request, no repeated password form or red error, hidden backup code, successful login without extra click');
+    if(capture){
+        await page.goto(origin+'/wp-admin/profile.php');
+        await page.locator('#aypk-list tr[data-aypk-id]').waitFor();
+        await screenshot(4,page.locator('#aypk-enrollment'));
+    }
     const lifecycle=(operation,...args)=>execFileSync('php',['tests/e2e/upgrade-lifecycle.php',process.env.AYPK_FIXTURE+'/wordpress',operation,...args],{encoding:'utf8'}).trim();
     if(process.env.AYPK_UPGRADE_BASELINE==='1'){
         const before=lifecycle('snapshot');
