@@ -34,6 +34,8 @@ jobs:
           echo "::add-mask::$password"
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
           AYPK_TEST_PASSWORD="$password" bash tests/e2e/setup.sh
+      - name: Test original binary COSE round trips on PHP 8.2
+        run: php tests/e2e/diagnostic-cbor.php "$AYPK_FIXTURE/wordpress/wp-content/plugins/ay-passkeys"
       - name: Instrument only the installed disposable copy
         run: |
           python3 tests/e2e/diagnostic-instrument.py "$AYPK_FIXTURE/wordpress/wp-content/plugins/ay-passkeys/src/Profile.php"
