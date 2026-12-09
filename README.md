@@ -1,4 +1,4 @@
-# AY Passkeys v0.9.3 – preview
+# AY Passkeys v0.9.4 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 

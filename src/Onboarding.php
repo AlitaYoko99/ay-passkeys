@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- The full vendor/product namespace AY\Passkeys is specific to this plugin and is retained for existing PHP SDK integrations.
 namespace AY\Passkeys;
 
 /** First-run personal protection. No other administrator or role selection required. */

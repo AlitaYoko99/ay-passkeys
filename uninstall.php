@@ -18,6 +18,7 @@ $aypk_roles=is_array($aypk_policy)&&is_array($aypk_policy['roles']??null)
 
 // Invalidate sessions of accounts with personal protection/epoch or mandatory
 // role protection before removing policy. Leave unrelated accounts alone.
+// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- One-time explicit uninstall: identify affected accounts by plugin metadata in bounded batches without revoking unrelated users' sessions.
 $aypk_queries=[['meta_query'=>['relation'=>'OR',
     ['key'=>'aypk_personal_protection','compare'=>'EXISTS'],
     ['key'=>'aypk_dev_role_epoch','compare'=>'EXISTS'],

@@ -2,13 +2,14 @@
 /**
  * Plugin Name: AY Passkeys
  * Description: Passkey-based two-step authentication for WordPress accounts. Preview release.
- * Version: 0.9.3
+ * Version: 0.9.4
  * Requires at least: 6.6
  * Requires PHP: 8.2
  * License: GPL-2.0-or-later
  * Text Domain: ay-passkeys
  * Domain Path: /languages
  */
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- The full vendor/product namespace AY\Passkeys is specific to this plugin and is retained for existing PHP SDK integrations.
 namespace AY\Passkeys;
 
 if (!defined('ABSPATH')) {

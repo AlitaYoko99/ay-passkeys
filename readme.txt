@@ -3,7 +3,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.3
+Stable tag: 0.9.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,6 +54,9 @@ On supported single-site installations, explicit WordPress plugin deletion perma
 No. The plugin uses the browser WebAuthn interface and local WordPress storage. Your device or browser may independently synchronize passkeys through its own provider.
 
 == Changelog ==
+= 0.9.4 =
+* Document the existing plugin-specific PHP namespace and the one-time uninstall metadata query for Plugin Check. No authentication or interface changes.
+
 = 0.9.3 =
 * Release preparation: explicit uninstall cleanup and improved public documentation.
 
