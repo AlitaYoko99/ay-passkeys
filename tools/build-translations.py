@@ -21,7 +21,7 @@ for locale in ['de_CH','de_DE','de_AT','de_CH_informal']:
     table={k:v for k,v in source.items()}
     if locale in ('de_DE','de_AT'):
         table={k:v.replace('abzuschliessen','abzuschließen').replace('Schliesse','Schließe').replace('anschliessend','anschließend').replace('abschliessen','abschließen').replace('ausser','außer') for k,v in table.items()}
-    header=f'Project-Id-Version: AY Passkeys 0.9.4\nLanguage: {locale}\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n'
+    header=f'Project-Id-Version: AY Passkeys 0.9.5\nLanguage: {locale}\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\nPlural-Forms: nplurals=2; plural=(n != 1);\n'
     table['']=header
     base=target/f'ay-passkeys-{locale}'
     base.with_suffix('.po').write_text('\n\n'.join('msgid '+quote(k)+'\nmsgstr '+quote(v) for k,v in sorted(table.items()))+'\n',encoding='utf-8')

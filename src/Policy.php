@@ -111,14 +111,19 @@ final class Policy
         return in_array($method,['passkey','recovery'],true)?$method:null;
     }
 
-    public static function issueSession(\WP_User $user,string $method='passkey'): void
+    public static function issueSession(\WP_User $user,string $method,string $binding,string $secret): void
     {
         $manager = \WP_Session_Tokens::get_instance($user->ID);
         if (!in_array($method,['passkey','recovery'],true)) { throw new \InvalidArgumentException('Invalid session method'); }
+        // Never grant a session for a newer policy/epoch than the consumed password-bound challenge.
+        $mark = self::mark($user);
+        if (!self::target($user) || !hash_equals($binding,hash_hmac('sha256',$secret,$mark))) {
+            throw new \RuntimeException('Authentication context changed');
+        }
         $token = $manager->create(time() + ($method==='recovery'?15*MINUTE_IN_SECONDS:2*DAY_IN_SECONDS));
         $session = $manager->get($token);
         if (!is_array($session)) { throw new \RuntimeException('Session creation failed'); }
-        $session['aypk_verified'] = self::mark($user);
+        $session['aypk_verified'] = $mark;
         $session['aypk_method'] = $method;
         $manager->update($token, $session);
         if (!self::verified($user, $token)) {

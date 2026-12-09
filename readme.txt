@@ -3,7 +3,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 0.9.4
+Stable tag: 0.9.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -22,7 +22,7 @@ AY Passkeys adds a passkey as a second authentication factor after the WordPress
 
 No account with an external provider, tracking, telemetry or paid service is required. WebAuthn processing and security data stay on the WordPress installation.
 
-Requirements: HTTPS, a DNS hostname, PHP 8.2 or newer, OpenSSL and JSON, and a single-site WordPress installation. WordPress Multisite is not supported.
+Requirements: HTTPS, a DNS hostname, PHP 8.2 or newer, OpenSSL and JSON, and a single-site WordPress installation. WordPress Multisite is not supported. Do not convert a protected single-site installation to Multisite: AY Passkeys does not enforce protection on a network. Arbitrary SSO and third-party authentication integrations are not guaranteed.
 
 Source code, build instructions and SDK documentation: https://github.com/AlitaYoko99/ay-passkeys
 
@@ -39,7 +39,7 @@ No. Protected accounts require the password and a passkey or a one-time backup c
 
 = What if I lose my device? =
 
-Sign in with your password and an unused backup code, register a replacement passkey, then sign in with the new passkey. Administrators with server access can use the documented WP-CLI recovery command. Keep backup codes offline.
+Sign in with your password and an unused backup code, register a replacement passkey, then sign in with the new passkey. Administrators with server access can use the documented WP-CLI recovery command. Keep backup codes offline. A backup-code login creates a normal WordPress session for your account with a maximum lifetime of 15 minutes; it is not a general capability sandbox. Sensitive AY Passkeys management actions still require a passkey.
 
 = Does deactivation remove my passkeys? =
 
@@ -54,6 +54,9 @@ On supported single-site installations, explicit WordPress plugin deletion perma
 No. The plugin uses the browser WebAuthn interface and local WordPress storage. Your device or browser may independently synchronize passkeys through its own provider.
 
 == Changelog ==
+= 0.9.5 =
+* Serialize login completion with credential revocation and bind issued sessions to the verified security context. Clarify recovery and multisite limitations.
+
 = 0.9.4 =
 * Document the existing plugin-specific PHP namespace and the one-time uninstall metadata query for Plugin Check. No authentication or interface changes.
 

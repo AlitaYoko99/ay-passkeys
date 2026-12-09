@@ -180,7 +180,7 @@ final class Storage
         ], ['%s', '%d', '%s']) === 1;
     }
 
-    /** Serialize all web credential mutations for one account, including unprotected removals. */
+    /** Serialize login completion and web credential/protection mutations for one account. */
     public function locked(int $user, callable $operation): mixed
     {
         if ($user<1) { throw new \InvalidArgumentException('Invalid lock owner'); }

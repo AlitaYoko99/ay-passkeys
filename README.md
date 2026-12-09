@@ -1,15 +1,15 @@
-# AY Passkeys v0.9.4 – preview
+# AY Passkeys v0.9.5 – preview
 
 Install the ZIP through Plugins > Add New > Upload Plugin and activate it. No Composer command or wp-config.php edit is necessary. Use a separate HTTPS single-site WordPress test installation (PHP 8.2+, WordPress 6.6+). This preview is not independently security-reviewed.
 
 1. Open Settings > AY Passkeys, then Manage my passkeys.
 2. Register your passkey in your profile.
 3. Save the automatically displayed backup codes offline, then click Activate Passkey. No second administrator or role selection is needed.
-4. Sign in with your password; the native passkey prompt starts automatically. A backup code is an optional alternative. Recovery codes are one-use and require the password. Additional passkeys can be managed in your profile.
+4. Sign in with your password; the native passkey prompt starts automatically. A backup code is an optional alternative. Recovery codes are one-use and require the password. A backup-code sign-in grants normal WordPress account permissions for at most 15 minutes, not a general capability sandbox. Sensitive AY Passkeys management operations still require a passkey. Additional passkeys can be managed in your profile.
 5. Optional advanced role policy is available for larger installations. Existing configured policies and personal protection persist on update.
 6. Server recovery: `wp ay-passkeys recovery <user-id>`, or temporarily deactivate the plugin/rename its folder using server access. Restoring the plugin restores stored protection.
 
-No telemetry or external runtime dependency. Multisite is not supported. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
+No telemetry or external runtime dependency. Multisite is not supported. Do not convert a protected single-site installation to Multisite: protection is not enforced on a network. Automated upgrade and recovery paths have been tested. Broader physical-device, plugin/SSO compatibility and independent security review remain open.
 
 Build using `bash tools/build.sh` (locked Composer dependencies and scoped runtime). See [architecture](docs/architecture.md).
 

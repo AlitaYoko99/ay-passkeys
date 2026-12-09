@@ -79,7 +79,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.9.4-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.5-development.zip.sha256
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -103,6 +103,8 @@ jobs:
         run: bash tests/e2e/cli-recovery.sh
       - name: Concurrent last credential revocation
         run: php tests/e2e/credential-race.php "$AYPK_FIXTURE/wordpress"
+      - name: Login completion and revocation security context
+        run: php tests/e2e/login-state.php "$AYPK_FIXTURE/wordpress"
       - name: Core administrator safeguards, login budgets and scheduled cleanup
         run: php tests/e2e/lifecycle.php "$AYPK_FIXTURE/wordpress"
       - name: Verify installed plugin translations in actual WordPress
@@ -139,7 +141,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.9.4-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.5-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -190,7 +192,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.9.4-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.9.5-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |

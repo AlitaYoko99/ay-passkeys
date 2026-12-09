@@ -187,36 +187,40 @@ final class Login
                 || (int) get_option('aypk_dev_schema', 0) !== Storage::VERSION) {
                 throw new \RuntimeException('Missing pending login');
             }
-            $user = get_user_by('id', (int)$id);
-            if (!$user instanceof \WP_User || !self::target($user)) {
-                throw new \RuntimeException('Invalid user');
-            }
             global $wpdb;
             $store = new Storage($wpdb);
-            $options = $store->consume($user->ID, self::binding($user,$secret), 'authenticate', self::field($fields,'token', 100));
-            self::cookie('', time()-3600);
-            if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
-            $consumed = true;
-            $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
-            $mode = $fields['method'] ?? 'passkey';
-            if ($mode === 'recovery') {
-                $method = 'recovery';
-                if (!Recovery::consume($user->ID,self::field($fields,'code',80))) { throw new \RuntimeException('Invalid recovery code'); }
-            } elseif ($mode === 'passkey') {
-            $json = self::field($fields,'credential', 262144);
-            $rawId = Assertion::id($json);
-            $record = $store->find($user->ID, $rawId, $rp);
-            if ($record === null) { throw new \RuntimeException('Unknown credential'); }
-            $updated = Assertion::verify($origin, $options, Profile::handle($user->ID, $origin), $record, $json);
-            if (!$store->replaceVerified($user->ID, $rawId, $rp, $record, $updated)) {
-                throw new \RuntimeException('Credential changed during verification');
-            }
-            } else { throw new \RuntimeException('Invalid login method'); }
-            $fresh = get_user_by('id', $user->ID);
-            if (!$fresh instanceof \WP_User || !self::target($fresh)
-                || !hash_equals($user->user_pass,$fresh->user_pass)) { throw new \RuntimeException('Account changed'); }
-            Policy::issueSession($fresh,$method);
-            Recovery::log($fresh->ID,$method==='recovery'?'recovery_login':'passkey_login');
+            // Serialize verification and session issuance with credential revocation and personal protection changes.
+            $store->locked((int)$id, static function() use ($id,$secret,$store,$origin,$fields,&$user,&$method,&$consumed): void {
+                $user = get_user_by('id', (int)$id);
+                if (!$user instanceof \WP_User || !self::target($user)) {
+                    throw new \RuntimeException('Invalid user');
+                }
+                $binding = self::binding($user,$secret);
+                $options = $store->consume($user->ID, $binding, 'authenticate', self::field($fields,'token', 100));
+                self::cookie('', time()-3600);
+                if ($options === null) { throw new \RuntimeException('Expired or invalid login'); }
+                $consumed = true;
+                $rp = (string) wp_parse_url($origin, PHP_URL_HOST);
+                $mode = $fields['method'] ?? 'passkey';
+                if ($mode === 'recovery') {
+                    $method = 'recovery';
+                    if (!Recovery::consume($user->ID,self::field($fields,'code',80))) { throw new \RuntimeException('Invalid recovery code'); }
+                } elseif ($mode === 'passkey') {
+                    $json = self::field($fields,'credential', 262144);
+                    $rawId = Assertion::id($json);
+                    $record = $store->find($user->ID, $rawId, $rp);
+                    if ($record === null) { throw new \RuntimeException('Unknown credential'); }
+                    $updated = Assertion::verify($origin, $options, Profile::handle($user->ID, $origin), $record, $json);
+                    if (!$store->replaceVerified($user->ID, $rawId, $rp, $record, $updated)) {
+                        throw new \RuntimeException('Credential changed during verification');
+                    }
+                } else { throw new \RuntimeException('Invalid login method'); }
+                $fresh = get_user_by('id', $user->ID);
+                if (!$fresh instanceof \WP_User || !self::target($fresh)
+                    || !hash_equals($user->user_pass,$fresh->user_pass)) { throw new \RuntimeException('Account changed'); }
+                Policy::issueSession($fresh,$method,$binding,$secret);
+                Recovery::log($fresh->ID,$method==='recovery'?'recovery_login':'passkey_login');
+            });
         } catch (\Throwable $e) {
             if ($consumed && $user instanceof \WP_User) { Recovery::log($user->ID,$method==='recovery'?'recovery_rejected':'login_rejected'); }
             return new \WP_Error('aypk_verification_failed',__('Passkey verification failed.', 'ay-passkeys'),['status'=>400]);
