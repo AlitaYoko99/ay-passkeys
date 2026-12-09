@@ -43,3 +43,29 @@ foreach([$files,$static] as $path){
     file_put_contents($path,$code);
 }
 echo "Isolated ".count($map)." Composer bootstrap file IDs.\n";
+
+// PHP-Scoper emits aliases in finder order, not inheritance order.
+// On PHP 8.2 the Symfony date polyfills extend global classes that are not
+// provided by PHP yet. Load/alias their two base classes before any subclasses.
+// Preserve the generated guards: native or already loaded classes are not replaced.
+$path=$root.'/scoper-autoload.php';
+$code=file_get_contents($path);
+if(!is_string($code)){throw new RuntimeException('Missing scoped bootstrap');}
+$lines=explode("\n",$code);
+$bases=[];
+foreach(['DateException','DateError'] as $base){
+    $expected="humbug_phpscoper_expose_class('".$base."', 'AYPKVendor\\".$base."');";
+    $matches=array_keys($lines,$expected,true);
+    if(count($matches)!==1){throw new RuntimeException('Unexpected scoped base-class alias: '.$base);}
+    $bases[]=$expected;
+    unset($lines[$matches[0]]);
+}
+$lines=array_values($lines);
+$first=null;
+foreach($lines as $index=>$line){
+    if(str_starts_with($line,"humbug_phpscoper_expose_class(")){$first=$index;break;}
+}
+if($first===null){throw new RuntimeException('No scoped class aliases found');}
+array_splice($lines,$first,0,$bases);
+if(file_put_contents($path,implode("\n",$lines))===false){throw new RuntimeException('Unable to write scoped bootstrap');}
+echo "Ordered date polyfill base aliases before subclasses.\n";

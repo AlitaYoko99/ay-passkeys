@@ -97,7 +97,22 @@ jobs:
           php -v
           php -r 'if (PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) exit(1);'
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-0.9.7-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256
+      - name: Verify actual packaged WebAuthn library on this PHP runtime
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          unzip -q dist/ay-passkeys-0.9.8-development.zip -d "$work"
+          mkdir "$work/ay-passkeys/tests"
+          python3 - "$work/ay-passkeys" <<'PY'
+          from pathlib import Path
+          import sys
+          p=Path(sys.argv[1])
+          s=Path('tests/registration.php').read_text().replace('/vendor/autoload.php','/vendor/scoper-autoload.php').replace('use Webauthn\\','use AYPKVendor\\Webauthn\\')
+          (p/'tests/registration.php').write_text(s)
+          PY
+          php "$work/ay-passkeys/tests/registration.php"
       - name: Generate isolated fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -161,7 +176,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-0.9.7-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -225,7 +240,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-0.9.7-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-0.9.8-development.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
