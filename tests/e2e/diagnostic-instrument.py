@@ -21,7 +21,7 @@ p.write_text(s)
 
 # Compare the exact incoming COSE slice with the library's re-encoding; log
 # only metadata. Reflection is confined to this disposable diagnostic copy.
-loader=p.parent.parent/'vendor/web-auth/webauthn-lib/src/AuthenticatorDataLoader.php'
+loader=p.parent.parent/'vendor/web-auth/webauthn-lib/src/Denormalizer/AuthenticatorDataDenormalizer.php'
 s=loader.read_text()
 before='            $credentialPublicKey = $this->decoder->decode($authDataStream);'
 after='            $attestedCredentialData = AttestedCredentialData::create($aaguid, $credentialId, (string) $credentialPublicKey);'
