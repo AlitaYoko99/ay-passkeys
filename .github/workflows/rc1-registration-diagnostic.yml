@@ -1,0 +1,48 @@
+name: RC1 targeted registration diagnosis
+on:
+  push:
+    branches: ['diagnostics/rc1-registration']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  registration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WP_VERSION: '7.2'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.2'
+          extensions: mysqli, mbstring, openssl, json, curl, dom, intl, zip
+          coverage: none
+          tools: none
+      - name: Retrieve exact RC1 distributed ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          php -v
+          gh run download 48269254908 --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir dist
+          echo '79682a521cdab5be27ab2a1e8dc48d808e1ddc22c377f87b9d7638fbecdd8764  dist/ay-passkeys-1.0.0-rc.1-development.zip' | sha256sum -c -
+      - name: Prepare disposable installation
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          AYPK_TEST_PASSWORD="$password" bash tests/e2e/setup.sh
+      - name: Instrument only the installed disposable copy
+        run: |
+          python3 tests/e2e/diagnostic-instrument.py "$AYPK_FIXTURE/wordpress/wp-content/plugins/ay-passkeys/src/Profile.php"
+          php -l "$AYPK_FIXTURE/wordpress/wp-content/plugins/ay-passkeys/src/Profile.php"
+      - name: Install browser driver
+        run: npm install --prefix "$AYPK_FIXTURE" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.57.0
+      - name: Reproduce original sequence and repeat removal and registration
+        run: node tests/e2e/diagnostic-registration.mjs
+      - name: Show only sanitized diagnostic records
+        if: always()
+        run: |
+          if test -n "${AYPK_FIXTURE:-}"; then grep 'AYPK_FIXTURE_DIAG ' "$AYPK_FIXTURE/wp-debug.log" 2>/dev/null || true; fi
