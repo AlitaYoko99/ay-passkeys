@@ -167,13 +167,16 @@ jobs:
           password="$(openssl rand -hex 24)"
           echo "::add-mask::$password"
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
-      - name: Retrieve exact previously distributed v0.7.4 baseline
+      - name: Retrieve permanently archived exact v0.7.4 baseline
         if: matrix.baseline == '1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh run download 47861768973 --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir baseline
-          echo '47c2b68d02a54d53af3921febbb426ed8a521e22ce36d9fe698ead29559439b5  baseline/ay-passkeys-0.7.4-development.zip' | sha256sum -c -
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 02219771eb8d70ddbbfb074dc03fb1fd2f95350d
+          path: baseline
+          persist-credentials: false
+      - name: Verify historical baseline checksum
+        if: matrix.baseline == '1'
+        run: echo '47c2b68d02a54d53af3921febbb426ed8a521e22ce36d9fe698ead29559439b5  baseline/ay-passkeys-0.7.4-development.zip' | sha256sum -c -
       - name: Install isolated single-admin WordPress
         run: bash tests/e2e/setup.sh
       - name: Install browser driver
