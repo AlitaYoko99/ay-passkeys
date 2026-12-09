@@ -1,0 +1,29 @@
+name: Diagnose PHP 8.2 package bootstrap
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/php82-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  original-package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.2'
+          extensions: mysqli, mbstring, openssl, json, curl, dom, intl, zip
+          coverage: none
+          tools: none
+      - name: Verify exact previous package and expose actual bootstrap error
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          php -v
+          gh run download 48258916954 --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir previous
+          echo 'd695754d9168ab12dade4bc82176f2d7837babc25b7edb109c75afec42b636fb  previous/ay-passkeys-0.9.7-development.zip' | sha256sum -c -
+          unzip -q previous/ay-passkeys-0.9.7-development.zip -d previous
+          php -d display_errors=1 -r 'require "previous/ay-passkeys/vendor/scoper-autoload.php"; echo "BOOTSTRAP OK\n";'
