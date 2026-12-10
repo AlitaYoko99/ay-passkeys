@@ -1,7 +1,7 @@
 name: Development checks
 on:
   push:
-    branches: [main, 'release/1.0.0']
+    branches: [main, 'review/1.0.1']
   pull_request:
 permissions:
   contents: read
@@ -97,13 +97,13 @@ jobs:
           php -v
           php -r 'if (PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION !== getenv("EXPECTED_PHP")) exit(1);'
       - name: Verify ZIP checksum
-        run: cd dist && sha256sum -c ay-passkeys-1.0.0-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-1.0.1-wordpress-org.zip.sha256
       - name: Verify actual packaged WebAuthn library on this PHP runtime
         run: |
           set -euo pipefail
           work="$(mktemp -d)"
           trap 'rm -rf "$work"' EXIT
-          unzip -q dist/ay-passkeys-1.0.0-development.zip -d "$work"
+          unzip -q dist/ay-passkeys-1.0.1-wordpress-org.zip -d "$work"
           mkdir "$work/ay-passkeys/tests"
           python3 - "$work/ay-passkeys" <<'PY'
           from pathlib import Path
@@ -142,11 +142,19 @@ jobs:
         run: php tests/e2e/lifecycle.php "$AYPK_FIXTURE/wordpress"
       - name: Verify unsupported Multisite warning branch
         run: php tests/e2e/multisite-warning.php "$AYPK_FIXTURE/wordpress"
-      - name: Verify installed plugin translations in actual WordPress
+      - name: Verify native WordPress language pack loading
         run: |
+          set -euo pipefail
+          wp="$AYPK_FIXTURE/wordpress"
+          test ! -d "$wp/wp-content/plugins/ay-passkeys/languages"
+          php tests/e2e/localization.php "$wp" set de_CH
+          php tests/e2e/localization.php "$wp" fallback de_CH
+          mkdir -p "$wp/wp-content/languages/plugins"
+          python3 tools/build-translations.py "$RUNNER_TEMP/aypk-packs"
+          cp "$RUNNER_TEMP"/aypk-packs/*.mo "$wp/wp-content/languages/plugins/"
           for locale in de_CH de_CH_informal de_DE de_AT en_US; do
-            php tests/e2e/localization.php "$AYPK_FIXTURE/wordpress" set "$locale"
-            php tests/e2e/localization.php "$AYPK_FIXTURE/wordpress" verify "$locale"
+            php tests/e2e/localization.php "$wp" set "$locale"
+            php tests/e2e/localization.php "$wp" verify "$locale"
           done
       - name: Print fixture errors on failure
         if: failure()
@@ -176,7 +184,7 @@ jobs:
           name: ay-passkeys-development-package
           path: dist
       - name: Verify ZIP
-        run: cd dist && sha256sum -c ay-passkeys-1.0.0-development.zip.sha256
+        run: cd dist && sha256sum -c ay-passkeys-1.0.1-wordpress-org.zip.sha256
       - name: Generate fixture password
         run: |
           password="$(openssl rand -hex 24)"
@@ -240,7 +248,7 @@ jobs:
           echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
       - name: Verify package and install WordPress
         run: |
-          (cd dist && sha256sum -c ay-passkeys-1.0.0-development.zip.sha256)
+          (cd dist && sha256sum -c ay-passkeys-1.0.1-wordpress-org.zip.sha256)
           bash tests/e2e/setup.sh
       - name: Install standalone example theme and browser driver
         run: |
@@ -270,7 +278,7 @@ jobs:
           set -euo pipefail
           version="$(sed -n 's/^ \* Version: //p' ay-passkeys.php)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[1-9][0-9]*)?$ ]]
-          archive="ay-passkeys-$version-development.zip"
+          archive="ay-passkeys-$version-wordpress-org.zip"
           (cd dist && sha256sum -c "$archive.sha256")
           mkdir -p plugin-check-build
           unzip -q "dist/$archive" -d plugin-check-build
@@ -290,3 +298,48 @@ jobs:
           ignore-errors: 'false'
           include-experimental: 'false'
           strict: 'true'
+
+  standalone-localization:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      WP_VERSION: '7.2'
+      AYPK_SINGLE_ADMIN: '1'
+      AYPK_STANDALONE: '1'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: ay-passkeys-development-package
+          path: dist
+      - name: Verify both ZIPs and their permitted differences
+        run: |
+          (cd dist && sha256sum -c ay-passkeys-1.0.1-standalone.zip.sha256 && sha256sum -c ay-passkeys-1.0.1-wordpress-org.zip.sha256)
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('dist/ay-passkeys-1.0.1-wordpress-org.zip') as a, ZipFile('dist/ay-passkeys-1.0.1-standalone.zip') as b:
+              names=set(x.filename for x in a.infolist() if not x.is_dir())
+              other=set(x.filename for x in b.infolist() if not x.is_dir())
+              assert names <= other
+              assert len(other-names)==8 and all(x.startswith('ay-passkeys/languages/') for x in other-names)
+              assert {x for x in names if a.read(x)!=b.read(x)}=={'ay-passkeys/ay-passkeys.php'}
+              print('PASS: identical runtime, dependencies, documentation and configuration; only standalone localization differs.')
+          PY
+      - name: Generate fixture password
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          echo "AYPK_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+      - name: Install standalone ZIP in ordinary WordPress
+        run: bash tests/e2e/setup.sh
+      - name: Verify bundled translations without directory language packs
+        run: |
+          wp="$AYPK_FIXTURE/wordpress"
+          test ! -f "$wp/wp-content/languages/plugins/ay-passkeys-de_CH.mo"
+          for locale in de_CH de_CH_informal de_DE de_AT en_US; do
+            php tests/e2e/localization.php "$wp" set "$locale"
+            php tests/e2e/localization.php "$wp" verify "$locale"
+          done

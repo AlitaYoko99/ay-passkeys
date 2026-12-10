@@ -11,6 +11,12 @@ mkdir -p "$work/input" "$work/package/ay-passkeys" dist
 composer install --no-dev --no-interaction --prefer-dist --no-progress --no-plugins --no-scripts
 composer audit --locked
 cp -R vendor composer.json composer.lock "$work/input/"
+# Remove only verified test-only upstream directories BEFORE scoping and
+# regenerating authoritative Composer class maps. Preserve runtime code and licenses.
+for relative in doctrine/deprecations/src/PHPUnit symfony/clock/Test; do
+    test -d "$work/input/vendor/$relative"
+    rm -r "$work/input/vendor/$relative"
+done
 # Pinned build tool, not shipped with the plugin.
 curl --fail --silent --show-error --location --retry 3 https://github.com/humbug/php-scoper/releases/download/0.18.17/php-scoper.phar -o "$work/scoper.phar"
 # Verify the upstream detached signature before executing the PHAR.
@@ -36,7 +42,6 @@ composer --working-dir="$work/scoped" config autoloader-suffix AYPKVendor070
 composer dump-autoload --working-dir="$work/scoped" --no-dev --classmap-authoritative --no-plugins --no-scripts
 pkg="$work/package/ay-passkeys"
 cp -R ay-passkeys.php uninstall.php src assets readme.txt README.md SECURITY.md LICENSE composer.json composer.lock "$pkg/"
-python3 tools/build-translations.py "$pkg/languages"
 cp -R "$work/scoped/vendor" "$pkg/vendor"
 php tools/patch-scoped.php "$pkg/vendor"
 # Only two adapter source files import third-party symbols; keep all WP symbols untouched.
@@ -80,8 +85,34 @@ PY
 php "$pkg/tests/registration.php"
 php -d "auto_prepend_file=$repo/vendor/autoload.php" "$pkg/tests/registration.php"
 rm -r "$pkg/tests"
-# ZIP includes the single WordPress plugin directory; no CI/test tooling or PHAR.
-archive="$repo/dist/ay-passkeys-$version-development.zip"
+# Verify the actual shipped tree before archiving. No test directories or stale class maps.
+python3 tools/check-distribution.py "$pkg" wordpress-org
+archive="$repo/dist/ay-passkeys-$version-wordpress-org.zip"
+rm -f "$archive"
+(cd "$work/package" && zip -q -r "$archive" ay-passkeys)
+unzip -tq "$archive"
+(cd "$repo/dist" && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+echo "Built $(basename "$archive")"
+# The standalone distribution differs only in bundled localization and its loader.
+# Generate it from the very same scoped runtime tree; no second dependency build.
+python3 tools/build-translations.py "$pkg/languages"
+python3 - "$pkg" <<'PY'
+from pathlib import Path
+import sys
+p=Path(sys.argv[1])/'ay-passkeys.php'
+s=p.read_text()
+anchor="require_once __DIR__ . '/src/Environment.php';"
+assert s.count(anchor)==1
+hook="""add_action('init', static function (): void {
+    // Standalone ZIP only: bundled catalogs are needed before directory language packs exist.
+    load_plugin_textdomain('ay-passkeys', false, dirname(plugin_basename(__FILE__)) . '/languages');
+}, 0);
+"""
+s=s.replace(" * Text Domain: ay-passkeys\n"," * Text Domain: ay-passkeys\n * Domain Path: /languages\n").replace(anchor,hook+anchor)
+p.write_text(s)
+PY
+python3 tools/check-distribution.py "$pkg" standalone
+archive="$repo/dist/ay-passkeys-$version-standalone.zip"
 rm -f "$archive"
 (cd "$work/package" && zip -q -r "$archive" ay-passkeys)
 unzip -tq "$archive"

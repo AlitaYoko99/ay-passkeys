@@ -33,7 +33,7 @@ First-time native setup: register your passkey, save the automatically displayed
 
 Personal deactivation: confirm your password and passkey. Your keys remain registered. Activate existing passkey to resume protection; save the new backup codes, which replace the previous batch. Mandatory site policies cannot be disabled personally.
 
-The native interface uses WordPress locale selection, with bundled German catalogs (de_CH, de_DE, de_AT, de_CH_informal). The English reference theme remains independent. SDK client-side error codes remain stable; integrators translate their own UI.
+The WordPress.org distribution uses standard WordPress language packs; translations become available after approval on translate.wordpress.org. The separately named standalone ZIP bundles German catalogs (de_CH, de_DE, de_AT, de_CH_informal) and registers their path on init. Both packages have identical authentication code and dependencies; build both with tools/build.sh. Translation source and reproducible catalog generator remain in this repository. The English reference theme remains independent. SDK client-side error codes remain stable; integrators translate their own UI.
 
 ## Permanent deletion
 WordPress Delete (not Deactivate) removes all seven plugin-owned tables, seven known options, two user-meta keys and cleanup schedule on single-site. Affected sessions are invalidated. Unrelated user accounts and data remain. Device-side passkeys are not removed. Multisite deletion does not touch shared metadata or site data; if a former single-site installation is converted, an administrator must plan separate cleanup. Restore from a backup if you need to recover deleted credentials. Never delete the old plugin as part of an update.

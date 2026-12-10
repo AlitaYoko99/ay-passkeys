@@ -4,7 +4,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -19,7 +19,7 @@ AY Passkeys adds a passkey as a second authentication factor after the WordPress
 * Personal deactivation and reactivation without registering a new key.
 * Optional role policy and security event log.
 * Opt-in, same-origin REST API and JavaScript SDK for custom themes.
-* English and German translations.
+* Translation-ready interface; WordPress.org language packs are provided through the standard translation system.
 
 No account with an external provider, tracking, telemetry or paid service is required. WebAuthn processing and security data stay on the WordPress installation.
 
@@ -68,6 +68,9 @@ No. The plugin uses the browser WebAuthn interface and local WordPress storage. 
 5. Optionally require passkey protection for selected WordPress roles.
 
 == Changelog ==
+= 1.0.1 =
+* Remove unused vendor test folders and use standard WordPress.org language packs in the directory distribution. Standalone ZIPs retain bundled German translations. No changes to authentication or storage.
+
 = 1.0.0 =
 * Finalize release metadata and documentation, including the observed registration reliability limitation and security reporting policy. Authentication behavior and dependencies are unchanged from RC1.
 

@@ -12,6 +12,11 @@ if($mode==='set') {
     update_option('WPLANG',$locale);
     exit;
 }
+if($mode==='fallback') {
+    if(determine_locale()!==$locale || __('Activate Passkey','ay-passkeys')!=='Activate Passkey') {throw new RuntimeException('Unexpected translation without language pack');}
+    echo "PASS: English fallback without language pack for $locale.\n";
+    exit;
+}
 if($mode!=='verify'||determine_locale()!==$locale) {throw new RuntimeException('Unexpected locale');}
 $expected=$locale==='en_US'?'Activate Passkey':'Passkey aktivieren';
 if(__('Activate Passkey','ay-passkeys')!==$expected) {throw new RuntimeException('Plugin translation not loaded automatically: '.$locale);}
