@@ -1,0 +1,119 @@
+name: Deploy to WordPress.org
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Approved plugin version'
+        required: true
+        default: '1.0.1'
+      ci_run:
+        description: 'Successful Development checks run ID'
+        required: true
+        default: '48510071305'
+      package_sha256:
+        description: 'SHA256 of the tested wordpress-org ZIP'
+        required: true
+        default: '5a4d057a331dd38bdc6a59d5baac4435b0c7ab3a5e406eb1a7c5da39023771ef'
+      dry_run:
+        description: 'Validate and stage SVN changes without committing'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: wordpress-org-ay-passkeys
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'AlitaYoko99/ay-passkeys'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Retrieve exactly the tested directory package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          CI_RUN: ${{ inputs.ci_run }}
+          EXPECTED_SHA: ${{ inputs.package_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$CI_RUN" =~ ^[0-9]+$ ]]
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]
+          info="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN")"
+          test "$(jq -r .conclusion <<< "$info")" = success
+          test "$(jq -r .name <<< "$info")" = "Development checks"
+          tested="$(jq -r .head_sha <<< "$info")"
+          git merge-base --is-ancestor "$tested" HEAD
+          gh run download "$CI_RUN" --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir verified
+          archive="ay-passkeys-$VERSION-wordpress-org.zip"
+          printf '%s  %s\n' "$EXPECTED_SHA" "verified/$archive" | sha256sum -c -
+          (cd verified && sha256sum -c "$archive.sha256")
+          unzip -tq "verified/$archive"
+          python3 tools/prepare-svn-package.py "verified/$archive" "$VERSION" "$RUNNER_TEMP/aypk-release"
+      - name: Install Subversion and stage the exact package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends subversion rsync
+          svn checkout --non-interactive --no-auth-cache https://plugins.svn.wordpress.org/ay-passkeys "$RUNNER_TEMP/aypk-svn"
+          cd "$RUNNER_TEMP/aypk-svn"
+          test -d trunk && test -d tags && test -d assets
+          test ! -e "tags/$VERSION"
+          rsync -a --delete --exclude=.svn "$RUNNER_TEMP/aypk-release/ay-passkeys/" trunk/
+          # Remove paths deleted by the new exact package; preserve all older tags.
+          python3 - <<'PY'
+          import subprocess,xml.etree.ElementTree as ET
+          tree=ET.fromstring(subprocess.check_output(['svn','status','--xml','trunk']))
+          paths=[e.get('path') for e in tree.findall('.//entry') if e.find('wc-status').get('item')=='missing']
+          for p in sorted(paths,key=lambda x:len(x.split('/'))):
+              if not any(p.startswith(q+'/') for q in paths if q!=p):
+                  subprocess.run(['svn','delete','--force','--',p],check=True)
+          PY
+          svn add --force --no-ignore trunk
+          svn copy trunk "tags/$VERSION"
+          # Directory graphics belong in root assets, never in trunk or tags.
+          if test -d "$RUNNER_TEMP/aypk-release/directory-assets"; then
+            cp "$RUNNER_TEMP/aypk-release/directory-assets/"* assets/
+            svn add --force assets
+            for f in assets/*.png; do svn propset svn:mime-type image/png "$f"; done
+            if test -f assets/icon.svg; then svn propset svn:mime-type image/svg+xml assets/icon.svg; fi
+          fi
+          test -f assets/banner-772x250.png
+          test -f assets/banner-1544x500.png
+          test -f assets/icon-128x128.png
+          test -f assets/icon-256x256.png
+          for n in 1 2 3 4 5; do test -f "assets/screenshot-$n.png"; done
+          diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" trunk
+          diff -qr trunk "tags/$VERSION"
+          svn status
+      - name: Commit approved version to WordPress.org
+        if: inputs.dry_run == false
+        env:
+          VERSION: ${{ inputs.version }}
+          SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test "$SVN_USERNAME" = alitayoko
+          test -n "$SVN_PASSWORD"
+          cd "$RUNNER_TEMP/aypk-svn"
+          printf '%s\n' "$SVN_PASSWORD" | svn commit --non-interactive --no-auth-cache --username "$SVN_USERNAME" --password-from-stdin -m "Release AY Passkeys $VERSION" trunk "tags/$VERSION" assets
+      - name: Verify committed tag and trunk
+        if: inputs.dry_run == false
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          url=https://plugins.svn.wordpress.org/ay-passkeys
+          svn export --non-interactive --no-auth-cache "$url/tags/$VERSION" "$RUNNER_TEMP/aypk-published"
+          diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" "$RUNNER_TEMP/aypk-published"
+          svn cat "$url/trunk/readme.txt" | grep -Fx "Stable tag: $VERSION"
+          echo "SVN commit verified. Check WordPress.org for any required release confirmation."
