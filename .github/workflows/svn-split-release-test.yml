@@ -1,0 +1,57 @@
+name: Test split SVN release and inspect remote
+on:
+  push:
+    branches: ['diagnostics/svn-split-release']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install SVN and inspect actual remote without writes
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends subversion rsync
+          url=https://plugins.svn.wordpress.org/ay-passkeys
+          for path in trunk tags assets; do
+            echo "=== $path ==="
+            svn list --non-interactive --no-auth-cache "$url/$path/"
+          done
+          svn log --non-interactive --no-auth-cache -l 3 "$url"
+      - name: Download verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 48510071305 --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir verified
+          echo '5a4d057a331dd38bdc6a59d5baac4435b0c7ab3a5e406eb1a7c5da39023771ef  verified/ay-passkeys-1.0.1-wordpress-org.zip' | sha256sum -c -
+          python3 tools/prepare-svn-package.py verified/ay-passkeys-1.0.1-wordpress-org.zip 1.0.1 "$RUNNER_TEMP/release"
+      - name: Exercise the real split commit helper against disposable local SVN
+        env:
+          SVN_USERNAME: fixture
+          SVN_PASSWORD: fixture
+        run: |
+          set -euo pipefail
+          url="file://$RUNNER_TEMP/svn-fixture"
+          svnadmin create "$RUNNER_TEMP/svn-fixture"
+          svn mkdir "$url/trunk" "$url/tags" "$url/assets" -m 'Create disposable fixture'
+          svn checkout "$url" "$RUNNER_TEMP/wc"
+          rsync -a "$RUNNER_TEMP/release/ay-passkeys/" "$RUNNER_TEMP/wc/trunk/"
+          cp "$RUNNER_TEMP/release/directory-assets/"* "$RUNNER_TEMP/wc/assets/"
+          svn add --force --no-ignore "$RUNNER_TEMP/wc/trunk" "$RUNNER_TEMP/wc/assets"
+          bash tools/commit-svn-release.sh "$url" "$RUNNER_TEMP/wc" "$RUNNER_TEMP/release" 1.0.1
+          svn export "$url/tags/1.0.1" "$RUNNER_TEMP/tag"
+          diff -qr "$RUNNER_TEMP/release/ay-passkeys" "$RUNNER_TEMP/tag"
+          svn log -l 4 "$url"
+          # Existing tags cannot be overwritten by the helper.
+          if bash tools/commit-svn-release.sh "$url" "$RUNNER_TEMP/wc" "$RUNNER_TEMP/release" 1.0.1; then
+            echo 'Unexpected existing tag acceptance by commit helper' >&2
+            exit 1
+          fi
+          echo 'PASS: separate assets, atomic trunk, pinned server-side copy, exact tag and duplicate-tag protection.'
