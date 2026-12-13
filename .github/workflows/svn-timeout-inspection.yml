@@ -1,0 +1,25 @@
+name: Inspect WordPress.org SVN after interrupted commit
+on:
+  push:
+    branches: ['diagnostics/svn-timeout']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read remote state without credentials or writes
+        run: |
+          set -euo pipefail
+          url=https://plugins.svn.wordpress.org/ay-passkeys
+          svn --version --quiet
+          svn list --non-interactive --no-auth-cache "$url/"
+          echo '=== Trunk ==='
+          svn list --non-interactive --no-auth-cache "$url/trunk/"
+          echo '=== Tags ==='
+          svn list --non-interactive --no-auth-cache "$url/tags/"
+          echo '=== Assets ==='
+          svn list --non-interactive --no-auth-cache "$url/assets/"
+          echo '=== Recent revisions ==='
+          svn log --non-interactive --no-auth-cache -l 3 "$url"
