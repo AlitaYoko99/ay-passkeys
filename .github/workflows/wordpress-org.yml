@@ -5,15 +5,15 @@ on:
       version:
         description: 'Approved plugin version'
         required: true
-        default: '1.0.1'
+        default: '1.0.2'
       ci_run:
         description: 'Successful Development checks run ID'
         required: true
-        default: '48510071305'
+        default: '49117918224'
       package_sha256:
         description: 'SHA256 of the tested wordpress-org ZIP'
         required: true
-        default: '5a4d057a331dd38bdc6a59d5baac4435b0c7ab3a5e406eb1a7c5da39023771ef'
+        default: 'b4b8562f2a2d19ad3883a15fa4e9f1eac5fa85b4b887e7ba2cc5c74d2b803b07'
       dry_run:
         description: 'Validate and stage SVN changes without committing'
         type: boolean
