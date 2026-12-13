@@ -4,7 +4,7 @@ Tags: passkeys, webauthn, security, authentication
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.2
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,6 +68,9 @@ No. The plugin uses the browser WebAuthn interface and local WordPress storage. 
 5. Optionally require passkey protection for selected WordPress roles.
 
 == Changelog ==
+= 1.0.2 =
+* Compatibility with the WordPress.org SVN PHP syntax checker: replace two PHP 8.5-only global constant deprecation attributes in the scoped Symfony UUID polyfill with documentation comments. Values and runtime version guard unchanged.
+
 = 1.0.1 =
 * Remove unused vendor test folders and use standard WordPress.org language packs in the directory distribution. Standalone ZIPs retain bundled German translations. No changes to authentication or storage.
 

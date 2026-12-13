@@ -69,3 +69,20 @@ if($first===null){throw new RuntimeException('No scoped class aliases found');}
 array_splice($lines,$first,0,$bases);
 if(file_put_contents($path,implode("\n",$lines))===false){throw new RuntimeException('Unable to write scoped bootstrap');}
 echo "Ordered date polyfill base aliases before subclasses.\n";
+
+// The WordPress.org pre-commit hook lints every PHP file, including the
+// PHP >= 8.5-only UUID bootstrap. Global constant attributes require 8.5.
+// Preserve the two original constant definitions, scope, version guard
+// and all UUID code. Only their PHP 8.5 engine deprecation metadata changes.
+$path=$root.'/symfony/polyfill-uuid/bootstrap85.php';
+$code=file_get_contents($path);
+if(!is_string($code)){throw new RuntimeException('Missing UUID bootstrap85');}
+foreach([
+    ["#[Deprecated(message: 'use UUID_TYPE_RANDOM instead')]\nconst UUID_TYPE_DCE = 4;", "/** @deprecated use UUID_TYPE_RANDOM instead */\nconst UUID_TYPE_DCE = 4;"],
+    ["#[Deprecated(message: 'use UUID_TYPE_TIME instead')]\nconst UUID_TYPE_NAME = 1;", "/** @deprecated use UUID_TYPE_TIME instead */\nconst UUID_TYPE_NAME = 1;"],
+] as [$before,$after]){
+    $code=str_replace($before,$after,$code,$n);
+    if($n!==1){throw new RuntimeException('Unexpected scoped UUID bootstrap shape');}
+}
+if(file_put_contents($path,$code)===false){throw new RuntimeException('Unable to write UUID bootstrap');}
+echo "Preserved UUID constants; replaced two PHP 8.5-only deprecation attributes with comments.\n";
