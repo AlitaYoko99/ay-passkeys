@@ -1,0 +1,44 @@
+name: Verify committed AY Passkeys 1.0.2
+on:
+  push:
+    branches: ['diagnostics/svn-verify-102']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read-only verification of exact accepted revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends subversion
+          url=https://plugins.svn.wordpress.org/ay-passkeys
+          gh run download 49117918224 --repo "$GITHUB_REPOSITORY" --name ay-passkeys-development-package --dir verified
+          echo 'b4b8562f2a2d19ad3883a15fa4e9f1eac5fa85b4b887e7ba2cc5c74d2b803b07  verified/ay-passkeys-1.0.2-wordpress-org.zip' | sha256sum -c -
+          python3 tools/prepare-svn-package.py verified/ay-passkeys-1.0.2-wordpress-org.zip 1.0.2 "$RUNNER_TEMP/release"
+          svn log -l 3 "$url"
+          svn export -q -r 3865347 "$url/trunk@3865347" "$RUNNER_TEMP/trunk-pinned"
+          diff -qr "$RUNNER_TEMP/release/ay-passkeys" "$RUNNER_TEMP/trunk-pinned"
+          svn export -q "$url/trunk" "$RUNNER_TEMP/trunk-current"
+          diff -qr "$RUNNER_TEMP/release/ay-passkeys" "$RUNNER_TEMP/trunk-current"
+          echo 'PASS: revision 3865347 and current trunk exactly match tested 1.0.2.'
+          svn export -q "$url/assets" "$RUNNER_TEMP/assets"
+          for f in "$RUNNER_TEMP/release/directory-assets/"*; do cmp "$f" "$RUNNER_TEMP/assets/$(basename "$f")"; done
+          echo 'PASS: approved assets match.'
+          tags="$(svn list "$url/tags/")"
+          printf 'Tags: %s\n' "$tags"
+          if grep -Fxq '1.0.2/' <<< "$tags"; then
+            svn export -q "$url/tags/1.0.2" "$RUNNER_TEMP/tag"
+            diff -qr "$RUNNER_TEMP/release/ay-passkeys" "$RUNNER_TEMP/tag"
+            echo 'PASS: tag already exists and matches.'
+          else
+            echo 'Tag 1.0.2 absent; only tag creation remains.'
+          fi
