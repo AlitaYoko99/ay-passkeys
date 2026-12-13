@@ -93,7 +93,6 @@ jobs:
                   subprocess.run(['svn','delete','--force','--',p],check=True)
           PY
           svn add --force --no-ignore trunk
-          svn copy trunk "tags/$VERSION"
           # Directory graphics belong in root assets, never in trunk or tags.
           if test -d "$RUNNER_TEMP/aypk-release/directory-assets"; then
             cp "$RUNNER_TEMP/aypk-release/directory-assets/"* assets/
@@ -107,9 +106,8 @@ jobs:
           test -f assets/icon-256x256.png
           for n in 1 2 3 4 5; do test -f "assets/screenshot-$n.png"; done
           diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" trunk
-          diff -qr trunk "tags/$VERSION"
           svn status
-      - name: Commit approved version to WordPress.org
+      - name: Commit graphics and trunk separately, then create server-side tag
         if: inputs.dry_run == false && steps.stage.outputs.already_published != 'true'
         timeout-minutes: 35
         env:
@@ -120,8 +118,7 @@ jobs:
           set -euo pipefail
           test "$SVN_USERNAME" = alitayoko
           test -n "$SVN_PASSWORD"
-          cd "$RUNNER_TEMP/aypk-svn"
-          printf '%s\n' "$SVN_PASSWORD" | svn commit --non-interactive --no-auth-cache --username "$SVN_USERNAME" --password-from-stdin -m "Release AY Passkeys $VERSION" trunk "tags/$VERSION" assets
+          bash tools/commit-svn-release.sh https://plugins.svn.wordpress.org/ay-passkeys "$RUNNER_TEMP/aypk-svn" "$RUNNER_TEMP/aypk-release" "$VERSION"
       - name: Verify committed tag and trunk
         if: inputs.dry_run == false
         env:
