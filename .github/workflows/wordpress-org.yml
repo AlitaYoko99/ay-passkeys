@@ -28,9 +28,9 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && github.repository == 'AlitaYoko99/ay-passkeys'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, Node 24
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -57,6 +57,7 @@ jobs:
           unzip -tq "verified/$archive"
           python3 tools/prepare-svn-package.py "verified/$archive" "$VERSION" "$RUNNER_TEMP/aypk-release"
       - name: Install Subversion and stage the exact package
+        id: stage
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -66,7 +67,21 @@ jobs:
           svn checkout --non-interactive --no-auth-cache https://plugins.svn.wordpress.org/ay-passkeys "$RUNNER_TEMP/aypk-svn"
           cd "$RUNNER_TEMP/aypk-svn"
           test -d trunk && test -d tags && test -d assets
-          test ! -e "tags/$VERSION"
+          # A client timeout can happen after a successful remote transaction.
+          # Never overwrite an existing tag. Accept it only if all files match.
+          if test -e "tags/$VERSION"; then
+            diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" "tags/$VERSION"
+            diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" trunk
+            if test -d "$RUNNER_TEMP/aypk-release/directory-assets"; then
+              for f in "$RUNNER_TEMP/aypk-release/directory-assets/"*; do
+                cmp "$f" "assets/$(basename "$f")"
+              done
+            fi
+            echo "already_published=true" >> "$GITHUB_OUTPUT"
+            echo "Existing SVN tag, trunk and approved assets match; no additional commit."
+            exit 0
+          fi
+          echo "already_published=false" >> "$GITHUB_OUTPUT"
           rsync -a --delete --exclude=.svn "$RUNNER_TEMP/aypk-release/ay-passkeys/" trunk/
           # Remove paths deleted by the new exact package; preserve all older tags.
           python3 - <<'PY'
@@ -95,7 +110,8 @@ jobs:
           diff -qr trunk "tags/$VERSION"
           svn status
       - name: Commit approved version to WordPress.org
-        if: inputs.dry_run == false
+        if: inputs.dry_run == false && steps.stage.outputs.already_published != 'true'
+        timeout-minutes: 35
         env:
           VERSION: ${{ inputs.version }}
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
@@ -115,5 +131,13 @@ jobs:
           url=https://plugins.svn.wordpress.org/ay-passkeys
           svn export --non-interactive --no-auth-cache "$url/tags/$VERSION" "$RUNNER_TEMP/aypk-published"
           diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" "$RUNNER_TEMP/aypk-published"
+          svn export --non-interactive --no-auth-cache "$url/trunk" "$RUNNER_TEMP/aypk-published-trunk"
+          diff -qr "$RUNNER_TEMP/aypk-release/ay-passkeys" "$RUNNER_TEMP/aypk-published-trunk"
           svn cat "$url/trunk/readme.txt" | grep -Fx "Stable tag: $VERSION"
+          if test -d "$RUNNER_TEMP/aypk-release/directory-assets"; then
+            svn export --non-interactive --no-auth-cache "$url/assets" "$RUNNER_TEMP/aypk-published-assets"
+            for f in "$RUNNER_TEMP/aypk-release/directory-assets/"*; do
+              cmp "$f" "$RUNNER_TEMP/aypk-published-assets/$(basename "$f")"
+            done
+          fi
           echo "SVN commit verified. Check WordPress.org for any required release confirmation."
